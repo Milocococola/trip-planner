@@ -168,6 +168,9 @@ textarea{min-height:68px}
 .ai-photo-remove{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border-color:transparent;min-height:40px;padding:7px 14px}
 .ai-send{width:100%;min-height:52px;font-size:16px;margin-top:12px}
 .ai-send:disabled{opacity:.55}
+.ai-id-row{display:flex;align-items:center;gap:10px;margin-top:10px}
+.ai-id-row .grow{flex:1;font-weight:900}
+.ai-member-btn{min-height:48px;padding:10px 18px;font-size:15px}
 @media(max-width:420px){.hero{height:224px}.trip-hero{height:232px}.glass .big{font-size:26px}.member-grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -187,7 +190,7 @@ textarea{min-height:68px}
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const LS_DATA="tripPlannerDataV1", LS_URL="tripPlannerSyncUrl", LS_KEY="tripPlannerAccessKey";
+const LS_DATA="tripPlannerDataV1", LS_URL="tripPlannerSyncUrl", LS_KEY="tripPlannerAccessKey", LS_IDENTITY="tripPlannerIdentity";
 
 /* ---------- 景點推薦資料 ---------- */
 const SPOTS={
@@ -1984,7 +1987,7 @@ function ensureData(){
     if(!Array.isArray(t.members)||!t.members.length){t.members=[{id:uid(),name:"我"}];changed=true;}
     if(!Array.isArray(t.packing)){t.packing=defaultPacking(t);changed=true;}
     if(!Array.isArray(t.aiChat)){t.aiChat=[];changed=true;}
-    else if(t.aiChat.length>20){t.aiChat=t.aiChat.slice(-20);changed=true;}
+    else{const trimmed=trimAiChatList(t.aiChat);if(trimmed.length!==t.aiChat.length){t.aiChat=trimmed;changed=true;}}
   }
   const hasCanada=state.trips.some(t=>/加拿大|極光/.test(t.name||""));
   if(hasCanada&&!state.canadaImported){state.canadaImported=true;changed=true;}
@@ -1998,22 +2001,68 @@ function ensureData(){
 
 
 /* ---------- AI 拍照問答 ---------- */
-/* 對話紀錄存 trip.aiChat（只存問題/回答文字與時間，不存照片，
-   最多 20 筆）並隨同步分享給家人；照片經後端送 Gemini 回答。 */
-let aiDraft="",aiPhoto=null,aiBusy=false,aiError="";
+/* 對話紀錄存 trip.aiChat（只存問題/回答文字與時間，不存照片），
+   每筆標記 owner（送出者名稱），AI 頁只顯示目前身分自己的紀錄，
+   每人最多保留 20 筆。身分存在這台裝置（localStorage，全域沿用），
+   不是帳號驗證：家人共用同一份同步資料，介面上互相看不到而已。
+   舊紀錄沒有 owner，視為未標記，不顯示給任何人。
+   照片經後端送 Gemini 回答。 */
+let aiDraft="",aiPhoto=null,aiBusy=false,aiError="",aiPicking=false;
 const AI_CHIPS=["這是什麼？","這道菜是什麼？","這個值得買嗎？","幫我翻譯這張照片","附近有什麼推薦？"];
+/* 每人保留最新 20 筆（未標記的舊紀錄也最多留 20 筆），不影響別人 */
+function trimAiChatList(list){
+  const counts={},keep=new Array(list.length).fill(false);
+  for(let i=list.length-1;i>=0;i--){
+    const owner=(list[i]&&list[i].owner)||"";
+    counts[owner]=(counts[owner]||0)+1;
+    if(counts[owner]<=20)keep[i]=true;
+  }
+  return list.filter((_,i)=>keep[i]);
+}
+function aiStoredIdentity(){try{return localStorage.getItem(LS_IDENTITY)||"";}catch(e){return "";}}
+function aiMemberNames(t){return (t.members||[]).map(m=>m&&m.name).filter(Boolean);}
+/* 目前身分：裝置記住的名字必須在這趟旅程成員裡，否則要重選 */
+function aiIdentity(t){
+  const name=aiStoredIdentity();
+  return name&&aiMemberNames(t).includes(name)?name:"";
+}
+function setAiIdentity(name){
+  try{localStorage.setItem(LS_IDENTITY,name);}catch(e){}
+  aiPicking=false;aiError="";render();
+}
+function aiPickIdentity(){aiPicking=true;render();}
+function aiCancelPick(){aiPicking=false;render();}
+function aiOwnChat(t,identity){
+  return (t.aiChat||[]).filter(m=>m&&m.owner===identity);
+}
 function aiHtml(t){
   if(!Array.isArray(t.aiChat))t.aiChat=[];
   const fmtTime=iso=>{const d=new Date(iso);return isNaN(d)?"":(d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");};
+  const identity=aiIdentity(t);
+  const stored=aiStoredIdentity();
   let h=`<div class="card"><b>✦ AI 旅行助手</b>
-    <div class="muted">拍菜單、景點、商品或招牌，問 AI 這是什麼、值不值得買、幫忙翻譯。照片會送到 Google Gemini AI 回答；對話紀錄會同步給家人（不存照片，最多保留 20 筆）。</div></div>`;
-  if(t.aiChat.length){
-    h+=`<div class="ai-chat">`+t.aiChat.map(m=>`
+    <div class="muted">拍菜單、景點、商品或招牌，問 AI 這是什麼、值不值得買、幫忙翻譯。照片會送到 Google Gemini AI 回答；對話紀錄依身分分開，只看得到自己的（不存照片，每人最多保留 20 筆）。這是介面區分，家人共用連結仍是同一份同步資料，不是加密隱私。</div>`;
+  if(identity&&!aiPicking){
+    h+=`<div class="ai-id-row"><span class="grow">目前身分：${esc(identity)}</span>
+      <button class="small ghost" onclick="aiPickIdentity()">切換</button></div></div>`;
+  }else{
+    h+=`</div><div class="card"><b>我是誰？</b>
+      <div class="muted">${stored&&!identity?`這台裝置記住的身分「${esc(stored)}」不在這趟旅程成員裡，請重新選擇。`:"選好之後，這台裝置會記住你的身分，AI 紀錄只顯示你自己的。"}</div>
+      <div class="chip-row">${aiMemberNames(t).map(n=>`<button class="chip ai-member-btn" data-name="${esc(n)}" onclick="setAiIdentity(this.dataset.name)">${esc(n)}</button>`).join("")}</div>`;
+    const legacy=t.aiChat.filter(m=>m&&!m.owner).length;
+    if(legacy)h+=`<div class="muted" style="margin-top:10px">有 ${legacy} 筆舊紀錄未標記身分，不會顯示給任何人。<button class="small ghost" onclick="clearAiLegacy()">清除舊紀錄</button></div>`;
+    if(identity)h+=`<div style="margin-top:10px"><button class="small ghost" onclick="aiCancelPick()">取消，維持「${esc(identity)}」</button></div>`;
+    h+=`</div>`;
+    return h;
+  }
+  const mine=aiOwnChat(t,identity);
+  if(mine.length){
+    h+=`<div class="ai-chat">`+mine.map(m=>`
       <div class="ai-msg q">${m.hasPhoto?"📷 ":""}${esc(m.q)}<span class="ai-time">${fmtTime(m.at)}</span></div>
       <div class="ai-msg a">${esc(m.a).replace(/\n/g,"<br>")}</div>`).join("")+`</div>
-      <div style="text-align:right;margin-bottom:12px"><button class="small ghost" onclick="clearAiChat()">清除對話紀錄</button></div>`;
+      <div style="text-align:right;margin-bottom:12px"><button class="small ghost" onclick="clearAiChat()">清除我的對話紀錄</button></div>`;
   }else{
-    h+=`<div class="empty">還沒有對話。拍一張照片，或直接打問題問 AI 吧！</div>`;
+    h+=`<div class="empty">還沒有你的對話。拍一張照片，或直接打問題問 AI 吧！</div>`;
   }
   h+=`<div class="card">
     <button class="photo-btn" onclick="document.getElementById('ai_file').click()">📷 拍照／上傳照片（可選）</button>
@@ -2044,17 +2093,28 @@ async function aiPhotoChosen(input){
 }
 function removeAiPhoto(){aiPhoto=null;render();}
 function clearAiChat(){
-  if(!confirm("清除這趟旅程的 AI 對話紀錄？"))return;
-  trip().aiChat=[];save();render();
+  const t=trip();if(!t)return;
+  const identity=aiIdentity(t);if(!identity)return;
+  if(!confirm("清除你（"+identity+"）在這趟旅程的 AI 對話紀錄？其他人的紀錄不受影響。"))return;
+  t.aiChat=(t.aiChat||[]).filter(m=>!m||m.owner!==identity);
+  save();render();
+}
+function clearAiLegacy(){
+  const t=trip();if(!t)return;
+  if(!confirm("清除未標記身分的舊 AI 紀錄？"))return;
+  t.aiChat=(t.aiChat||[]).filter(m=>m&&m.owner);
+  save();render();
 }
 async function askAi(){
   if(aiBusy)return;
   const t=trip();if(!t)return;
+  const identity=aiIdentity(t);
+  if(!identity){aiPicking=true;aiError="請先選擇你的身分";render();return;}
   const q=(aiDraft||"").trim()||(aiPhoto?"這是什麼？":"");
   if(!q){aiError="請先輸入問題，或拍一張照片";render();return;}
   if(!syncUrl||!accessKey){aiError="需要用家人分享連結開啟，才能使用 AI";render();return;}
   aiBusy=true;aiError="";render();
-  const recent=(t.aiChat||[]).slice(-3)
+  const recent=aiOwnChat(t,identity).slice(-3)
     .map(m=>"問："+m.q+" 答："+String(m.a).slice(0,200)).join("；");
   const context="旅程「"+t.name+"」，目的地 "+t.dest+"，日期 "+t.start+" ～ "+t.end+
     "，今天 "+new Date().toISOString().slice(0,10)+
@@ -2067,8 +2127,8 @@ async function askAi(){
     const res=await r.json();
     if(!res||res.ok!==true||!res.answer)throw new Error((res&&res.error)||"ai_empty");
     if(!Array.isArray(t.aiChat))t.aiChat=[];
-    t.aiChat.push({id:uid(),q,a:String(res.answer),at:new Date().toISOString(),hasPhoto:!!aiPhoto});
-    if(t.aiChat.length>20)t.aiChat=t.aiChat.slice(-20);
+    t.aiChat.push({id:uid(),owner:identity,q,a:String(res.answer),at:new Date().toISOString(),hasPhoto:!!aiPhoto});
+    t.aiChat=trimAiChatList(t.aiChat);
     aiDraft="";aiPhoto=null;
     save();
   }catch(e){
