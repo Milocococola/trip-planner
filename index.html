@@ -150,6 +150,13 @@ textarea{min-height:68px}
 .receipt-foot{margin-top:12px;font-size:13px;font-weight:700;line-height:1.7}
 .receipt-foot .diff{color:var(--coral)}
 .receipt-add{margin-top:10px;min-height:42px;padding:8px 16px}
+.nav-btn{display:inline-block;background:var(--soft);border:1px solid var(--line);color:var(--teal-dark);border-radius:999px;padding:6px 14px;min-height:36px;font-size:13px;font-weight:900;text-decoration:none}
+@media(prefers-color-scheme:dark){.nav-btn{color:var(--teal)}}
+.weather{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;margin-bottom:12px;font-size:14px;font-weight:700;box-shadow:var(--shadow)}
+.weather .muted{font-weight:400}
+.pack-row{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
+.pack-row:last-child{border-bottom:0}
+.pack-row input{width:26px;height:26px;min-height:0;flex:none;accent-color:var(--teal)}
 .thumb{width:56px;height:56px;object-fit:cover;border-radius:12px;flex:none;border:1px solid var(--line);display:block}
 @media(max-width:420px){.hero{height:224px}.trip-hero{height:232px}.glass .big{font-size:26px}.member-grid{grid-template-columns:1fr 1fr}}
 </style>
@@ -593,7 +600,7 @@ function seedData(){
   sv("唐人街（12/26）","NaRaYa 旗艦店")
  ];
  return {trips:[{id:uid(),name:"曼谷家庭旅行",dest:"曼谷",start:"2026-12-22",end:"2026-12-27",
-   members:m,fxName:"泰銖",fxRate:1,items,souvenirs,expenses:[],
+   members:m,fxName:"泰銖",fxRate:1,items,souvenirs,expenses:[],packing:defaultPacking({dest:"曼谷",name:"曼谷家庭旅行"}),
    warn:"注意：肉乾、肉鬆等肉製品不可帶回台灣（非洲豬瘟疫區，初犯罰 NT$200,000）。購物滿 2,000 泰銖可退稅。"}]};
 }
 
@@ -634,14 +641,15 @@ async function loadRemote(){
     if(!r.ok)throw new Error(r.status);
     const data=await r.json();
     if(data&&data.ok===false)throw new Error(data.error||"sync");
-    if(data&&Array.isArray(data.trips)&&data.trips.length){state=data;saveLocal();render();}
+    if(data&&Array.isArray(data.trips)&&data.trips.length){state=data;const changed=ensureData();saveLocal();render();if(changed)save();}
     else{save();} // 遠端空的，把本機資料推上去
     setSync("","已同步 ✓");
   }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":"連不上同步，使用本機資料");}
 }
 function init(){
   try{state=JSON.parse(localStorage.getItem(LS_DATA));}catch(e){state=null;}
-  if(!state||!Array.isArray(state.trips)){state=seedData();saveLocal();}
+  if(!state||!Array.isArray(state.trips)){state=seedData();}
+  if(ensureData())saveLocal();
   render();loadRemote();
 }
 const trip=()=>state.trips.find(t=>t.id===view.tripId);
@@ -688,7 +696,7 @@ function render(){
   $("#hdrTitle").textContent=t?t.name:"旅程規劃";
   $("#fab").style.display=t?"":"none";
   $("#hdrSub").textContent=t?(t.dest+"・"+t.start+" ～ "+t.end):"行程・紀念品・分帳，一家人同步看";
-  $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":"＋ 新增支出"):"＋ 新增旅程";
+  $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":view.tab==="pack"?"＋ 新增打包項目":"＋ 新增支出"):"＋ 新增旅程";
   $("#app").innerHTML=t?tripHtml(t):listHtml();
 }
 function listHtml(){
@@ -719,7 +727,7 @@ function listHtml(){
    </div>`;}).join("");
 }
 function tripHtml(t){
-  const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"]];
+  const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"],["pack","打包"]];
   let h=`<div class="trip-hero"><img src="${coverFor(t)}" alt="${esc(t.dest)}">
     <button class="hero-btn left" onclick="view.tripId=null;render()">← 旅程列表</button>
     <button class="hero-btn right" onclick="editTrip('${t.id}')">✎ 編輯旅程</button>
@@ -729,6 +737,7 @@ function tripHtml(t){
    <div class="tabs">${tabs.map(x=>`<button class="${view.tab===x[0]?"on":""}" onclick="view.tab='${x[0]}';render()">${x[1]}</button>`).join("")}</div>`;
   if(view.tab==="items")h+=itemsHtml(t);
   else if(view.tab==="souv")h+=souvHtml(t);
+  else if(view.tab==="pack")h+=packingHtml(t);
   else h+=splitHtml(t);
   return h;
 }
@@ -741,6 +750,7 @@ function itemsHtml(t){
   const vis=dayVisual(t,view.day);
   h+=`<div class="day-banner"><img src="${vis[0]}" alt="" loading="lazy">
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])}</div></div></div>`;
+  h+=weatherHtml(t,view.day);
   const list=t.items.filter(i=>i.date===view.day);
   const pending=list.filter(i=>/待訂|待預訂|未訂/.test(i.title+i.note));
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
@@ -749,7 +759,8 @@ function itemsHtml(t){
    <div class="card"><div class="item">
      <div class="time">${esc(i.time||"--:--")}</div>
      <div class="grow"><div class="title" style="font-size:16px">${esc(i.title)}${isPending?`<span class="badge coral">待訂</span>`:""}${i.place?`<span class="badge sky">${esc(i.place)}</span>`:""}</div>
-       ${i.note?`<div class="muted">${esc(i.note)}</div>`:""}</div>
+       ${i.note?`<div class="muted">${esc(i.note)}</div>`:""}
+       ${i.place?`<div style="margin-top:6px"><a class="nav-btn" target="_blank" rel="noopener" href="${navUrl(i,t)}">🧭 導航</a></div>`:""}</div>
      <div class="item-ops">
        <div class="ops-row">
          <button class="icon" aria-label="上移" onclick="moveItem('${i.id}',-1)" ${idx===0?"disabled style=opacity:.3":""}>↑</button>
@@ -829,7 +840,9 @@ function splitHtml(t){
     <button class="small" onclick="editMembers()">管理成員</button></div>
     <div class="muted" style="margin-top:6px">${t.members.map(m=>esc(m.name)).join("、")}</div>
     <div class="row" style="margin-top:10px"><span class="muted grow">外幣：${esc(t.fxName)}，匯率 1 ${esc(t.fxName)} = NT$${t.fxRate}</span>
-    <button class="small" onclick="editFx()">設定匯率</button></div></div>`;
+    <button class="small" onclick="updateFx(trip(),true)">自動更新</button>
+    <button class="small" onclick="editFx()">設定匯率</button></div>
+    ${t.rateUpdatedAt?`<div class="muted" style="margin-top:4px">匯率更新於 ${esc(String(t.rateUpdatedAt).slice(0,16).replace("T"," "))}</div>`:""}</div>`;
   h+=`<div class="card"><b>轉帳建議</b><div class="settle">`+
     (transfers.length?transfers.join("<br>"):`<span class="muted">目前不用轉帳，大家都結清了</span>`)+
     `</div></div>`;
@@ -1767,13 +1780,217 @@ async function resolvePendingPhoto(kind){
   return pend.url||"";
 }
 
+
+/* ---------- 導航＋天氣 ---------- */
+function navUrl(i,t){
+  const q=(i.place+(t.dest&&!i.place.includes(t.dest)?" "+t.dest:"")).trim();
+  return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q);
+}
+const CITY_COORDS={
+ "曼谷":[13.7563,100.5018],"清邁":[18.7883,98.9853],"台北":[25.033,121.5654],
+ "東京":[35.6762,139.6503],"大阪":[34.6937,135.5023],"京都":[35.0116,135.7681],
+ "沖繩":[26.2124,127.6809],"首爾":[37.5665,126.978],"釜山":[35.1796,129.0756],
+ "香港":[22.3193,114.1694],"新加坡":[1.3521,103.8198],"上海":[31.2304,121.4737],
+ "胡志明":[10.8231,106.6297],"峴港":[16.0544,108.2022],"吉隆坡":[3.139,101.6869],
+ "溫哥華":[49.2827,-123.1207],"黃刀鎮":[62.454,-114.3718],"卡加利":[51.0447,-114.0719],
+ "雪梨":[-33.8688,151.2093],"巴黎":[48.8566,2.3522],"倫敦":[51.5074,-0.1278],
+ "紐約":[40.7128,-74.006]};
+const SEASONAL_HINT={"曼谷":"約 22–32°C，乾季少雨","台北":"約 15–25°C","東京":"約 3–18°C",
+ "首爾":"約 -6–10°C","溫哥華":"約 1–10°C，多雨","黃刀鎮":"約 -27–-15°C，極寒注意保暖",
+ "卡加利":"約 -12–2°C，乾冷","香港":"約 16–24°C","新加坡":"約 26–32°C，午後陣雨"};
+function weatherCityFor(t,date){
+  const dayText=t.items.filter(i=>i.date===date).map(i=>i.title+" "+i.place).join(" ");
+  for(const c of Object.keys(CITY_COORDS))if(dayText.includes(c))return c;
+  const hay=(t.dest||"")+" "+(t.name||"");
+  for(const c of Object.keys(CITY_COORDS))if(hay.includes(c))return c;
+  return "";
+}
+const weatherCache={},weatherPending={};
+function weatherCodeText(code){
+  if(code===0)return "☀️ 晴天";
+  if(code===1||code===2)return "🌤 多雲時晴";
+  if(code===3)return "☁️ 陰天";
+  if(code===45||code===48)return "🌫 有霧";
+  if(code>=51&&code<=57)return "🌦 毛毛雨";
+  if(code>=61&&code<=67)return "🌧 下雨";
+  if(code>=71&&code<=77)return "🌨 下雪";
+  if(code>=80&&code<=82)return "🌦 陣雨";
+  if(code>=85&&code<=86)return "🌨 陣雪";
+  if(code>=95)return "⛈ 雷雨";
+  return "🌤 天氣";
+}
+async function fetchWeather(city,date){
+  const key=city+"|"+date;
+  if(weatherCache[key]!==undefined||weatherPending[key])return;
+  weatherPending[key]=true;
+  try{
+    const c=CITY_COORDS[city];
+    const url="https://api.open-meteo.com/v1/forecast?latitude="+c[0]+"&longitude="+c[1]+
+      "&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max"+
+      "&timezone=auto&forecast_days=16";
+    const r=await fetch(url);if(!r.ok)throw new Error(r.status);
+    const d=await r.json(),daily=d&&d.daily;
+    const idx=daily&&daily.time?daily.time.indexOf(date):-1;
+    if(idx<0)throw new Error("no-date");
+    const lo=Math.round(daily.temperature_2m_min[idx]),hi=Math.round(daily.temperature_2m_max[idx]);
+    const rain=daily.precipitation_probability_max?daily.precipitation_probability_max[idx]:null;
+    weatherCache[key]=weatherCodeText(daily.weathercode[idx])+"・"+lo+"–"+hi+"°C"+
+      (rain!==null&&rain!==undefined?"・降雨機率 "+rain+"%":"");
+  }catch(e){weatherCache[key]="";}
+  weatherPending[key]=false;
+  const el=document.getElementById("weatherBox");
+  if(el&&el.dataset.key===key){
+    if(weatherCache[key])el.innerHTML="🌤 "+esc(city)+"天氣："+esc(weatherCache[key]);
+    else el.remove();
+  }
+}
+function weatherHtml(t,date){
+  const city=weatherCityFor(t,date);if(!city)return "";
+  const diff=Math.round((new Date(date+"T00:00:00")-new Date(new Date().toISOString().slice(0,10)+"T00:00:00"))/86400000);
+  if(diff<0)return "";
+  if(diff>15){
+    const hint=SEASONAL_HINT[city];
+    return hint?`<div class="weather">🌤 ${esc(city)}季節參考：${esc(hint)} <span class="muted">（預報出發前 16 天內更新）</span></div>`:"";
+  }
+  const key=city+"|"+date;
+  if(weatherCache[key])return `<div class="weather" id="weatherBox" data-key="${esc(key)}">🌤 ${esc(city)}天氣：${esc(weatherCache[key])}</div>`;
+  if(weatherCache[key]==="")return "";
+  setTimeout(()=>fetchWeather(city,date),0);
+  return `<div class="weather" id="weatherBox" data-key="${esc(key)}">🌤 ${esc(city)}天氣載入中…</div>`;
+}
+
+/* ---------- 打包清單 ---------- */
+function defaultPacking(t){
+  const hay=((t&&t.dest)||"")+" "+((t&&t.name)||"");
+  const base=["護照","身分證件","手機充電器","行動電源","個人藥品","換洗衣物","盥洗用品","現金／信用卡","萬用轉接頭","耳機"];
+  let extra=[];
+  if(/泰國|曼谷|清邁/.test(hay))extra=["TDAC 入境卡（出發前 3 天內填）","泰銖現鈔","防曬乳","薄外套（冷氣房用）","遮肩長褲（進寺廟）"];
+  else if(/加拿大|黃刀|溫哥華|卡加利|極光/.test(hay))extra=["eTA 電子旅行證","保暖衣物（發熱衣、羽絨外套）","暖暖包","毛帽、手套、圍巾","雪靴／防水鞋","護唇膏與保濕乳液"];
+  else if(/日本|東京|大阪|京都|沖繩/.test(hay))extra=["日圓現鈔","Suica／IC 卡","薄外套"];
+  else if(/韓國|首爾|釜山/.test(hay))extra=["韓元現鈔","T-money 卡","保暖外套"];
+  return base.concat(extra).map(name=>({id:uid(),name,done:false}));
+}
+function packingHtml(t){
+  if(!Array.isArray(t.packing))t.packing=defaultPacking(t);
+  const total=t.packing.length,done=t.packing.filter(x=>x.done).length;
+  let h=`<div class="card"><b>打包進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div>
+    <div class="muted">家人共用同一份，勾選會同步</div></div>`;
+  if(!total)h+=`<div class="empty">清單是空的，點右下角新增</div>`;
+  else h+=`<div class="card">`+t.packing.map(x=>`
+    <div class="pack-row"><input type="checkbox" ${x.done?"checked":""} onchange="togglePack('${x.id}')">
+    <span class="grow ${x.done?"done":""}">${esc(x.name)}</span>
+    <button class="icon" aria-label="刪除" onclick="delPack('${x.id}')">✕</button></div>`).join("")+`</div>`;
+  return h;
+}
+function togglePack(id){const x=trip().packing.find(p=>p.id===id);if(x){x.done=!x.done;save();render();}}
+function delPack(id){const t=trip();t.packing=t.packing.filter(p=>p.id!==id);save();render();}
+function addPack(){
+  openModal(`<h2>新增打包項目</h2>
+   <label>項目名稱</label><input id="f_pack" placeholder="例：泳衣">
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="savePack()">加入清單</button></div>`);
+}
+function savePack(){
+  const name=val("f_pack");if(!name){alert("請填項目名稱");return;}
+  const t=trip();if(!Array.isArray(t.packing))t.packing=[];
+  t.packing.push({id:uid(),name,done:false});closeModal();save();render();
+}
+
+/* ---------- 匯率自動更新 ---------- */
+const FX_CODES={"泰銖":"THB","泰幣":"THB","日圓":"JPY","日元":"JPY","韓元":"KRW","韓幣":"KRW",
+ "加幣":"CAD","加拿大幣":"CAD","港幣":"HKD","新幣":"SGD","新加坡幣":"SGD","美元":"USD","美金":"USD",
+ "歐元":"EUR","人民幣":"CNY","越南盾":"VND","馬幣":"MYR","澳幣":"AUD","英鎊":"GBP","菲律賓披索":"PHP","印尼盾":"IDR"};
+const DEST_FX=[[/泰國|曼谷|清邁/,"THB"],[/日本|東京|大阪|京都|沖繩/,"JPY"],[/韓國|首爾|釜山/,"KRW"],
+ [/加拿大|溫哥華|黃刀|卡加利/,"CAD"],[/香港/,"HKD"],[/新加坡/,"SGD"],[/美國|紐約/,"USD"],
+ [/法國|巴黎|德國|義大利|西班牙|歐洲/,"EUR"],[/越南|胡志明|峴港/,"VND"],[/馬來西亞|吉隆坡/,"MYR"],
+ [/澳洲|雪梨/,"AUD"],[/英國|倫敦/,"GBP"],[/中國|上海|北京/,"CNY"]];
+function fxCodeFor(t){
+  if(!t)return "";
+  const name=String(t.fxName||"").trim();
+  if(/^[A-Za-z]{3}$/.test(name))return name.toUpperCase();
+  for(const k of Object.keys(FX_CODES))if(name.includes(k))return FX_CODES[k];
+  const hay=(t.dest||"")+" "+(t.name||"");
+  for(const pair of DEST_FX)if(pair[0].test(hay))return pair[1];
+  return "";
+}
+let fxUpdating=false;
+async function updateFx(t,manual){
+  const code=fxCodeFor(t);
+  if(!code){if(manual)alert("看不出外幣種類，請先在「設定匯率」填外幣名稱（例：泰銖）");return false;}
+  if(fxUpdating)return false;
+  fxUpdating=true;
+  try{
+    const r=await fetch("https://open.er-api.com/v6/latest/TWD");
+    if(!r.ok)throw new Error(r.status);
+    const d=await r.json();
+    const perTwd=d&&d.rates?d.rates[code]:null;
+    if(!perTwd||!(perTwd>0))throw new Error("no-rate");
+    t.fxRate=parseFloat((1/perTwd).toPrecision(5));
+    t.rateUpdatedAt=new Date().toISOString();
+    save();render();
+    if(manual)alert("匯率已更新：1 "+t.fxName+" = NT$"+t.fxRate);
+    return true;
+  }catch(e){
+    if(manual)alert("匯率抓取失敗，保留原匯率");
+    return false;
+  }finally{fxUpdating=false;}
+}
+function maybeAutoFx(t){
+  if(!t||!fxCodeFor(t))return;
+  const last=t.rateUpdatedAt?new Date(t.rateUpdatedAt).getTime():0;
+  if(Date.now()-last>24*3600*1000)updateFx(t,false);
+}
+
+/* ---------- 資料遷移：打包清單補齊＋加拿大極光之旅匯入（只加一次） ---------- */
+function canadaTrip(){
+  const it=(date,time,title,place,note)=>({id:uid(),date,time,title,place:place||"",note:note||""});
+  const t={id:uid(),name:"加拿大極光之旅",dest:"溫哥華・黃刀鎮・卡加利",
+    start:"2027-02-19",end:"2027-03-01",
+    members:[{id:uid(),name:"我"},{id:uid(),name:"賴莉樺"}],
+    fxName:"加幣",fxRate:22.5,rateUpdatedAt:null,
+    items:[
+     it("2027-02-19","09:00","待辦：eTA 申請","","兩人都要申請，官方 IRCC 網站 CAD 7"),
+     it("2027-02-19","10:00","待辦：住宿確認","","溫哥華 2/19、黃刀鎮 2/20–23、卡加利 2/23–26、溫哥華 2/26–28，待訂"),
+     it("2027-02-19","11:00","待辦：極光團預訂","黃刀鎮","待訂，2/20–22 晚上看極光"),
+     it("2027-02-19","12:00","待辦：保暖衣物準備","","黃刀鎮 2 月約 -27–-18°C，或當地租借"),
+     it("2027-02-19","23:35","華航 CI32 台北 → 溫哥華","桃園機場第二航廈","19:00 抵達溫哥華"),
+     it("2027-02-20","14:55","Air North 4N869 溫哥華 → 黃刀鎮","溫哥華機場","18:25 抵達，含 2 件 23 公斤託運行李"),
+     it("2027-02-23","14:15","西捷 WS684 黃刀鎮 → 卡加利","黃刀鎮機場","16:35 抵達，無免費託運行李"),
+     it("2027-02-26","19:10","西捷 WS127 卡加利 → 溫哥華","卡加利機場","19:55 抵達，無免費託運行李"),
+     it("2027-02-28","01:35","華航 CI31 溫哥華 → 台北","溫哥華機場","3/1 05:40 抵達桃園")
+    ],
+    souvenirs:[],expenses:[],warn:"西捷兩段無免費託運行李，記得提前加購或精簡行李。"};
+  t.packing=defaultPacking(t);
+  return t;
+}
+function ensureData(){
+  if(!state||!Array.isArray(state.trips))return false;
+  let changed=false;
+  for(const t of state.trips){
+    if(!Array.isArray(t.items)){t.items=[];changed=true;}
+    if(!Array.isArray(t.souvenirs)){t.souvenirs=[];changed=true;}
+    if(!Array.isArray(t.expenses)){t.expenses=[];changed=true;}
+    if(!Array.isArray(t.members)||!t.members.length){t.members=[{id:uid(),name:"我"}];changed=true;}
+    if(!Array.isArray(t.packing)){t.packing=defaultPacking(t);changed=true;}
+  }
+  const hasCanada=state.trips.some(t=>/加拿大|極光/.test(t.name||""));
+  if(hasCanada&&!state.canadaImported){state.canadaImported=true;changed=true;}
+  if(!hasCanada&&!state.canadaImported){
+    state.trips.push(canadaTrip());
+    state.canadaImported=true;
+    changed=true;
+  }
+  return changed;
+}
+
 /* ---------- 操作 ---------- */
-function openTrip(id){view.tripId=id;view.tab="items";view.day=null;render();window.scrollTo(0,0);}
+function openTrip(id){view.tripId=id;view.tab="items";view.day=null;render();window.scrollTo(0,0);maybeAutoFx(trip());}
 function fabAction(){
   const t=trip();
   if(!t)editTrip(null);
   else if(view.tab==="items")editItem(null);
   else if(view.tab==="souv")addSouv();
+  else if(view.tab==="pack")addPack();
   else addExpense();
 }
 function openModal(html){$("#modalBox").innerHTML=html;$("#modalBg").classList.add("open");}
@@ -1795,7 +2012,7 @@ function saveTrip(id){
   const name=val("f_name"),dest=val("f_dest"),start=val("f_start"),end=val("f_end");
   if(!name||!start||!end||end<start){alert("請填名稱與正確日期");return;}
   if(id){Object.assign(state.trips.find(x=>x.id===id),{name,dest,start,end});}
-  else state.trips.push({id:uid(),name,dest,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],warn:""});
+  else state.trips.push({id:uid(),name,dest,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],packing:defaultPacking({dest,name}),warn:""});
   closeModal();save();render();
 }
 function delTrip(id){
@@ -1902,7 +2119,7 @@ function editFx(){
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveFx()">儲存</button></div>`);
 }
-function saveFx(){const t=trip();t.fxName=val("f_fxname")||"外幣";t.fxRate=parseFloat(val("f_fxrate"))||1;closeModal();save();render();}
+function saveFx(){const t=trip();t.fxName=val("f_fxname")||"外幣";t.fxRate=parseFloat(val("f_fxrate"))||1;t.rateUpdatedAt=new Date().toISOString();closeModal();save();render();}
 function addExpense(){
   pendingPhoto.expense=null;
   const t=trip();
