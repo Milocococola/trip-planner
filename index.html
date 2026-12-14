@@ -696,7 +696,7 @@ function render(){
   $("#hdrTitle").textContent=t?t.name:"旅程規劃";
   $("#fab").style.display=t?"":"none";
   $("#hdrSub").textContent=t?(t.dest+"・"+t.start+" ～ "+t.end):"行程・紀念品・分帳，一家人同步看";
-  $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":view.tab==="pack"?"＋ 新增打包項目":"＋ 新增支出"):"＋ 新增旅程";
+  $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":view.tab==="pack"?"＋ 新增行李項目":"＋ 新增支出"):"＋ 新增旅程";
   $("#app").innerHTML=t?tripHtml(t):listHtml();
 }
 function listHtml(){
@@ -727,7 +727,7 @@ function listHtml(){
    </div>`;}).join("");
 }
 function tripHtml(t){
-  const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"],["pack","打包"]];
+  const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"],["pack","行李準備"]];
   let h=`<div class="trip-hero"><img src="${coverFor(t)}" alt="${esc(t.dest)}">
     <button class="hero-btn left" onclick="view.tripId=null;render()">← 旅程列表</button>
     <button class="hero-btn right" onclick="editTrip('${t.id}')">✎ 編輯旅程</button>
@@ -1873,7 +1873,7 @@ function defaultPacking(t){
 function packingHtml(t){
   if(!Array.isArray(t.packing))t.packing=defaultPacking(t);
   const total=t.packing.length,done=t.packing.filter(x=>x.done).length;
-  let h=`<div class="card"><b>打包進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div>
+  let h=`<div class="card"><b>行李準備進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div>
     <div class="muted">家人共用同一份，勾選會同步</div></div>`;
   if(!total)h+=`<div class="empty">清單是空的，點右下角新增</div>`;
   else h+=`<div class="card">`+t.packing.map(x=>`
@@ -1885,7 +1885,7 @@ function packingHtml(t){
 function togglePack(id){const x=trip().packing.find(p=>p.id===id);if(x){x.done=!x.done;save();render();}}
 function delPack(id){const t=trip();t.packing=t.packing.filter(p=>p.id!==id);save();render();}
 function addPack(){
-  openModal(`<h2>新增打包項目</h2>
+  openModal(`<h2>新增行李項目</h2>
    <label>項目名稱</label><input id="f_pack" placeholder="例：泳衣">
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="savePack()">加入清單</button></div>`);
