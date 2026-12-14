@@ -883,6 +883,31 @@ function photoOriginal(kind,original,provider){
   const el=document.getElementById("photoOriginal_"+kind);
   if(el)el.textContent=original?("原文："+original+(provider?"（"+provider+"）":"")):"";
 }
+/* 重新拍照/上傳時先洗掉上一張帶入（或辨識後手改）的結果，
+   只留新照片的辨識結果；keepPreview 用於新照片辨識失敗時保留新縮圖。 */
+function clearPhotoResult(kind,keepPreview){
+  if(kind==="souv"){
+    const name=document.getElementById("f_name");
+    if(name)name.value="";
+  }else{
+    const title=document.getElementById("f_title");
+    const amount=document.getElementById("f_amount");
+    const currency=document.getElementById("f_currency");
+    if(title)title.value="";
+    if(amount)amount.value="";
+    if(currency)currency.selectedIndex=0; // 回復表單預設幣別
+  }
+  photoOriginal(kind,"");
+  photoStatus(kind,"");
+  if(!keepPreview){
+    const prev=document.getElementById("photoPrev_"+kind);
+    if(prev){
+      prev.style.display="none";
+      const img=prev.querySelector("img");
+      if(img)img.removeAttribute("src");
+    }
+  }
+}
 function photoThumb(url){
   return (url&&/^https:\/\//.test(url))?
     `<a href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img class="thumb" src="${esc(url)}" alt="照片" loading="lazy"></a>`:"";
@@ -907,9 +932,9 @@ async function compressImage(file){
   if(bmp.close)bmp.close();
   return c.toDataURL("image/jpeg",0.7);
 }
-async function uploadPhoto(dataUrl){
+async function uploadPhoto(dataUrl,signal){
   if(!syncUrl||!accessKey)throw new Error("no-sync");
-  const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+  const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},signal,
     body:JSON.stringify({key:accessKey,action:"uploadPhoto",
       name:"trip-"+new Date().toISOString().replace(/[:.]/g,"-")+".jpg",
       mime:"image/jpeg",data:dataUrl.split(",")[1]||""})});
@@ -1138,31 +1163,46 @@ async function onPhotoPicked(kind,input){
   const file=input.files&&input.files[0];
   input.value="";
   if(!file)return;
-  const pend={dataUrl:"",url:"",uploadPromise:null,uploadError:false,originalName:""};
+  /* 換照片先洗掉舊結果（包含辨識後手改的字），並取消舊圖尚未完成的上傳，
+     未儲存的舊 photo URL 不會被帶進新項目。 */
+  const oldPend=pendingPhoto[kind];
+  if(oldPend&&oldPend.abortController)oldPend.abortController.abort();
+  const pend={dataUrl:"",url:"",uploadPromise:null,uploadError:false,originalName:"",
+    abortController:(typeof AbortController!=="undefined"?new AbortController():null)};
   pendingPhoto[kind]=pend;
-  photoOriginal(kind,"");
+  clearPhotoResult(kind);
   photoStatus(kind,"處理照片中…");
   try{pend.dataUrl=await compressImage(file);}
-  catch(e){photoStatus(kind,"這張照片讀不了，請換一張或手動填寫",true);pendingPhoto[kind]=null;return;}
+  catch(e){
+    if(pendingPhoto[kind]!==pend)return;
+    clearPhotoResult(kind);
+    photoStatus(kind,"這張照片讀不了，請換一張或手動填寫",true);
+    pendingPhoto[kind]=null;
+    return;
+  }
+  if(pendingPhoto[kind]!==pend)return; // 處理期間已換照片
   const prev=document.getElementById("photoPrev_"+kind);
   if(prev){prev.style.display="block";prev.querySelector("img").src=pend.dataUrl;}
   /* 上傳與 OCR 並行，互不擋 */
-  pend.uploadPromise=uploadPhoto(pend.dataUrl)
+  pend.uploadPromise=uploadPhoto(pend.dataUrl,pend.abortController&&pend.abortController.signal)
     .then(url=>{pend.url=url;})
-    .catch(()=>{pend.uploadError=true;});
+    .catch(()=>{if(!(pend.abortController&&pend.abortController.signal.aborted))pend.uploadError=true;});
   const langInfo=ocrLangForTrip(trip(),selectedOcrLang[kind]);
   photoStatus(kind,"辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包"+
     (langInfo.choice==="auto"?"，多語言包下載較久":"")+"，稍等一下）");
   try{
-    const text=await runOcr(pend.dataUrl,(p,msg)=>
-      photoStatus(kind,msg||("辨識文字中… "+p+"%")),langInfo);
+    const text=await runOcr(pend.dataUrl,(p,msg)=>{
+      if(pendingPhoto[kind]===pend)
+        photoStatus(kind,msg||("辨識文字中… "+p+"%"));
+    },langInfo);
     if(pendingPhoto[kind]!==pend)return; // 已換照片/關表單
     if(kind==="souv"){
       const original=firstMeaningfulLine(text);
       if(!original){
+        document.getElementById("f_name").value="";
+        pend.originalName="";
+        photoOriginal(kind,"");
         photoStatus(kind,"沒辨識到文字，請手動填品名",true);
-      }else if(val("f_name")){
-        photoStatus(kind,"已辨識文字；品名已有內容，未覆蓋");
       }else{
         if(detectTextLang(original))
           photoStatus(kind,"辨識完成，翻譯成中文中…");
@@ -1175,19 +1215,25 @@ async function onPhotoPicked(kind,input){
           photoStatus(kind,localized.translated?
             "已用"+localized.provider+"並帶入品名，可再修改":
             "已帶入品名（"+localized.provider+"），可再修改");
-        }else if(localized.failed){
-          photoStatus(kind,"翻譯失敗，已帶入原文，可手改",true);
         }else{
-          photoStatus(kind,"已帶入品名，可再修改");
+          pend.originalName="";
+          photoOriginal(kind,"");
+          if(localized.failed)
+            photoStatus(kind,"翻譯失敗，已帶入原文，可手改",true);
+          else
+            photoStatus(kind,"已帶入品名，可再修改");
         }
       }
     }else{
       const r=parseReceipt(text);
-      /* 金額先帶入，不等翻譯；數字解析不受語言影響 */
-      if(r.amount!==null)document.getElementById("f_amount").value=r.amount;
-      if(r.currency)document.getElementById("f_currency").value=r.currency;
+      /* 只填新收據結果：沒抓到的金額/幣別回復空白與預設，不殘留舊值。
+         金額先帶入，不等翻譯；數字解析不受語言影響。 */
+      document.getElementById("f_amount").value=r.amount!==null?r.amount:"";
+      const currencyEl=document.getElementById("f_currency");
+      if(r.currency)currencyEl.value=r.currency;
+      else currencyEl.selectedIndex=0;
       let titleMsg="";
-      if(r.title&&!val("f_title")){
+      if(r.title){
         if(detectTextLang(r.title))
           photoStatus(kind,"辨識完成，翻譯品項成中文中…");
         const localized=await localizeOcrName(r.title);
@@ -1199,9 +1245,16 @@ async function onPhotoPicked(kind,input){
           titleMsg=localized.translated?
             "品項已用"+localized.provider+"成中文":
             "品項已帶入（"+localized.provider+"）";
-        }else if(localized.failed){
-          titleMsg="翻譯失敗，品項已帶入原文，可手改";
+        }else{
+          pend.originalName="";
+          photoOriginal(kind,"");
+          if(localized.failed)
+            titleMsg="翻譯失敗，品項已帶入原文，可手改";
         }
+      }else{
+        document.getElementById("f_title").value="";
+        pend.originalName="";
+        photoOriginal(kind,"");
       }
       if(r.amount!==null)
         photoStatus(kind,(titleMsg?titleMsg+"；":"")+"已帶入金額與品項，請確認",!!titleMsg&&titleMsg.includes("失敗"));
@@ -1209,8 +1262,10 @@ async function onPhotoPicked(kind,input){
         photoStatus(kind,(titleMsg?titleMsg+"；":"")+"沒抓到金額，請手動填寫",true);
     }
   }catch(e){
-    if(pendingPhoto[kind]===pend)
+    if(pendingPhoto[kind]===pend){
+      clearPhotoResult(kind,true); // 欄位保持空白，只保留新照片縮圖
       photoStatus(kind,"辨識失敗，請手動填寫（照片仍會儲存）",true);
+    }
   }
   pend.uploadPromise.then(()=>{
     if(pendingPhoto[kind]!==pend)return;
