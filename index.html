@@ -112,6 +112,7 @@ textarea{min-height:68px}
 .chip-row{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0 2px}
 .chip{background:var(--soft);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:7px 13px;min-height:40px;font-size:13px;font-weight:700}
 .chip:active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.chip.on{background:var(--teal);color:#fff;border-color:var(--teal)}
 .chip-label{font-size:12px;color:var(--muted);font-weight:700;margin-top:10px}
 .souv-note{display:block;color:var(--muted);font-size:12px;font-weight:400}
 .empty{text-align:center;color:var(--muted);padding:30px 12px;background:var(--card);border:1px dashed var(--line);border-radius:var(--radius);margin-bottom:12px}
@@ -838,15 +839,37 @@ function splitHtml(t){
 /* ---------- 照片上傳 + OCR 辨識 ----------
    照片壓縮後經同步端點存到 Google Drive，同步 JSON 只存 Drive URL，
    絕不存 base64（Sheet A1 有 5 萬字元上限）。OCR 在瀏覽器端跑 Tesseract.js，
-   依旅程目的地選語言，語言包第一次用才下載；外文品名只把辨識出的
+   預設自動：依目的地同時載入當地語言＋英文＋繁中一起辨識（中文/英文
+   照片不會被當成當地語言），也可手動指定語言；語言包第一次用才下載，
+   多語言包第一次下載較久。外文品名只把辨識出的
    文字送去翻成繁體中文（不送照片）：優先經同步後端用 Gemini AI 翻譯，
    後端未設定金鑰或 AI 失敗時改用 MyMemory 免費翻譯。辨識/翻譯失敗就讓
    使用者手動填，不卡流程。 */
 let pendingPhoto={souv:null,expense:null};
+/* OCR 語言選擇：auto=依目的地多語言一起辨識；其餘為手動指定單一語言（+eng 輔助數字） */
+const OCR_LANG_CHOICES=[
+  {id:"auto",label:"自動"},
+  {id:"zh",label:"中文",ocr:"chi_tra+eng",ocrLabel:"繁體中文＋英文"},
+  {id:"en",label:"英文",ocr:"eng",ocrLabel:"英文"},
+  {id:"th",label:"泰文",ocr:"tha+eng",ocrLabel:"泰文＋英文"},
+  {id:"ja",label:"日文",ocr:"jpn+eng",ocrLabel:"日文＋英文"},
+  {id:"ko",label:"韓文",ocr:"kor+eng",ocrLabel:"韓文＋英文"}
+];
+let selectedOcrLang={souv:"auto",expense:"auto"};
+function setOcrLang(kind,id,btn){
+  selectedOcrLang[kind]=id;
+  const row=document.getElementById("ocrLang_"+kind);
+  if(row)row.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c===btn));
+}
 function photoFieldHtml(kind,label){
+  const cur=selectedOcrLang[kind]||"auto";
+  const chips=OCR_LANG_CHOICES.map(c=>
+    `<button type="button" class="chip${c.id===cur?" on":""}" onclick="setOcrLang('${kind}','${c.id}',this)">${c.label}</button>`).join("");
   return `<div class="photo-box">
    <button type="button" class="photo-btn" onclick="document.getElementById('photo_${kind}').click()">📷 ${label}</button>
    <input type="file" id="photo_${kind}" accept="image/*" style="display:none" onchange="onPhotoPicked('${kind}',this)">
+   <div class="chip-label">辨識語言（自動會同時認中文、英文與當地語言）</div>
+   <div class="chip-row" id="ocrLang_${kind}">${chips}</div>
    <div class="photo-preview" id="photoPrev_${kind}"><img alt="照片預覽"></div>
    <div class="ocr-status" id="photoStatus_${kind}"></div>
    <div class="ocr-original" id="photoOriginal_${kind}"></div>
@@ -909,41 +932,63 @@ function loadTesseract(){
   }
   return tesseractPromise;
 }
-/* 依目前旅程目的地決定 OCR 語言與翻譯來源語言。
-   translateFrom 為 null 代表中文目的地，不呼叫翻譯。 */
-function ocrLangForTrip(t){
+/* 決定 OCR 語言包。
+   choice="auto"（預設）：依目的地把當地語言＋英文＋繁體中文一起載入辨識，
+   中文/英文照片不會被硬當成當地語言（例如曼谷旅程拍中文包裝也認得）。
+   手動指定（zh/en/th/ja/ko）時只用該語言（英文以外加 eng 輔助數字）。 */
+function ocrLangForTrip(t,choice){
+  const manual=OCR_LANG_CHOICES.find(c=>c.id===choice&&c.ocr);
+  if(manual)return {ocr:manual.ocr,label:manual.ocrLabel,choice:manual.id};
   const hay=(((t&&t.dest)||"")+" "+((t&&t.name)||"")).toLowerCase();
   const rules=[
     [/泰國|曼谷|清邁|普吉|芭達雅|thailand|bangkok|chiang\s*mai|phuket|pattaya/,
-      {ocr:"tha+eng",translateFrom:"th",label:"泰文"}],
+      {ocr:"tha+eng+chi_tra",label:"泰文＋英文＋中文"}],
     [/日本|東京|大阪|京都|沖繩|北海道|名古屋|福岡|japan|tokyo|osaka|kyoto|okinawa|hokkaido|nagoya|fukuoka/,
-      {ocr:"jpn+eng",translateFrom:"ja",label:"日文"}],
+      {ocr:"jpn+eng+chi_tra",label:"日文＋英文＋中文"}],
     [/韓國|首爾|釜山|濟州|korea|seoul|busan|jeju/,
-      {ocr:"kor+eng",translateFrom:"ko",label:"韓文"}],
+      {ocr:"kor+eng+chi_tra",label:"韓文＋英文＋中文"}],
     [/越南|胡志明|峴港|河內|vietnam|ho\s*chi\s*minh|da\s*nang|hanoi/,
-      {ocr:"vie+eng",translateFrom:"vi",label:"越南文"}],
+      {ocr:"vie+eng+chi_tra",label:"越南文＋英文＋中文"}],
     [/法國|巴黎|france|paris/,
-      {ocr:"fra+eng",translateFrom:"fr",label:"法文"}],
+      {ocr:"fra+eng+chi_tra",label:"法文＋英文＋中文"}],
     [/德國|柏林|慕尼黑|germany|berlin|munich/,
-      {ocr:"deu+eng",translateFrom:"de",label:"德文"}],
+      {ocr:"deu+eng+chi_tra",label:"德文＋英文＋中文"}],
     [/西班牙|馬德里|巴塞隆納|spain|madrid|barcelona/,
-      {ocr:"spa+eng",translateFrom:"es",label:"西班牙文"}],
+      {ocr:"spa+eng+chi_tra",label:"西班牙文＋英文＋中文"}],
     [/義大利|羅馬|米蘭|威尼斯|italy|rome|milan|venice/,
-      {ocr:"ita+eng",translateFrom:"it",label:"義大利文"}],
+      {ocr:"ita+eng+chi_tra",label:"義大利文＋英文＋中文"}],
     [/台灣|臺灣|台北|臺北|高雄|台中|臺中|台南|臺南|香港|taiwan|taipei|hong\s*kong/,
-      {ocr:"chi_tra+eng",translateFrom:null,label:"繁體中文"}],
+      {ocr:"chi_tra+eng",label:"中文＋英文"}],
     [/中國|北京|上海|廣州|深圳|成都|china|beijing|shanghai/,
-      {ocr:"chi_sim+eng",translateFrom:null,label:"簡體中文"}]
+      {ocr:"chi_sim+chi_tra+eng",label:"簡體＋繁體中文＋英文"}]
   ];
-  for(const [re,info] of rules)if(re.test(hay))return info;
-  return {ocr:"eng+chi_tra",translateFrom:"en",label:"英文"};
+  for(const [re,info] of rules)if(re.test(hay))return {...info,choice:"auto"};
+  return {ocr:"eng+chi_tra+chi_sim",label:"英文＋繁體＋簡體中文",choice:"auto"};
 }
-/* 文字是否以外文為主（中文不是主要成分） */
-function isMostlyForeign(text){
+/* 依辨識結果文字本身判斷語言（不看目的地）：
+   中文為主回 null（不翻譯）；泰文字元→th、日文假名→ja、韓文→ko、
+   越南文聲調字母→vi、其他拉丁字母→en。 */
+function detectTextLang(text){
   const s=String(text||"");
-  const han=(s.match(/[\u3400-\u9fff]/g)||[]).length;
-  const foreign=(s.match(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/g)||[]).length;
-  return foreign>0&&foreign>han;
+  const count=re=>(s.match(re)||[]).length;
+  const han=count(/[\u3400-\u9fff]/g);
+  const thai=count(/[\u0e00-\u0e7f]/g);
+  const kana=count(/[\u3040-\u30ff]/g);
+  const hangul=count(/[\uac00-\ud7af]/g);
+  const latin=count(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff]/g);
+  const viet=count(/[\u1e00-\u1eff\u0102\u0103\u00c2\u00e2\u0110\u0111\u00ca\u00ea\u00d4\u00f4\u01a0\u01a1\u01af\u01b0]/g);
+  /* 中文為主：漢字不少於其他文字系統，且不被大量拉丁字母淹沒 */
+  if(han>0&&han>=thai&&han>=kana&&han>=hangul&&han*2>=latin)return null;
+  const scripts=[["th",thai],["ja",kana],["ko",hangul]].filter(([,n])=>n>0)
+    .sort((a,b)=>b[1]-a[1]);
+  if(scripts.length)return scripts[0][0];
+  if(viet>0&&latin>0)return "vi";
+  if(latin>0)return "en";
+  return null;
+}
+/* 文字是否需要翻譯（中文為主不需要） */
+function isMostlyForeign(text){
+  return detectTextLang(text)!==null;
 }
 /* AI 翻譯：只把品名文字送到同步後端，由後端用 Gemini 翻譯。
    Gemini 金鑰只存在後端指令碼屬性，前端不接觸金鑰，也不送照片。 */
@@ -981,14 +1026,15 @@ async function translateToZhTw(text,sourceLang){
     return {text:await translateFreeToZhTw(text,sourceLang),provider:"免費翻譯"};
   }
 }
-/* 外文品名翻成繁中；中文為主或中文目的地直接用原文，不呼叫翻譯。
-   翻譯失敗回原文並標記 failed，讓使用者手改。 */
-async function localizeOcrName(original,langInfo){
+/* 外文品名翻成繁中；依辨識文字本身判斷語言，中文為主直接用原文，
+   不呼叫翻譯。翻譯失敗回原文並標記 failed，讓使用者手改。 */
+async function localizeOcrName(original){
   const name=String(original||"").trim();
-  if(!name||!langInfo||!langInfo.translateFrom||!isMostlyForeign(name))
+  const sourceLang=detectTextLang(name);
+  if(!name||!sourceLang)
     return {text:name,original:name,translated:false,failed:false,provider:""};
   try{
-    const result=await translateToZhTw(name,langInfo.translateFrom);
+    const result=await translateToZhTw(name,sourceLang);
     if(!result.text)throw new Error("translate-empty");
     return {text:result.text,original:name,translated:result.text!==name,
       failed:false,provider:result.provider};
@@ -1020,7 +1066,10 @@ function firstMeaningfulLine(text){
     const letters=(line.match(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/g)||[]).length;
     if(letters<2)return;
     const digits=(line.match(/\d/g)||[]).length;
-    let score=letters-digits*1.5-Math.max(0,line.length-42)*0.5-i*0.6;
+    const han=(line.match(/[\u3400-\u9fff]/g)||[]).length;
+    const latin=(line.match(/[A-Za-z]/g)||[]).length;
+    /* 品名挑選：中文行優先，其次英文行（都比當地文字好懂/好翻） */
+    let score=letters+han*7+latin*1.5-digits*1.5-Math.max(0,line.length-42)*0.5-i*0.6;
     if(/total|subtotal|gesamt|合計|總計|小計|合계|총계|稅|vat|change|找零|cash|現金|รวม/i.test(line))score-=20;
     if(score>bestScore){bestScore=score;best=line;}
   });
@@ -1083,8 +1132,9 @@ async function onPhotoPicked(kind,input){
   pend.uploadPromise=uploadPhoto(pend.dataUrl)
     .then(url=>{pend.url=url;})
     .catch(()=>{pend.uploadError=true;});
-  const langInfo=ocrLangForTrip(trip());
-  photoStatus(kind,"辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包，稍等一下）");
+  const langInfo=ocrLangForTrip(trip(),selectedOcrLang[kind]);
+  photoStatus(kind,"辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包"+
+    (langInfo.choice==="auto"?"，多語言包下載較久":"")+"，稍等一下）");
   try{
     const text=await runOcr(pend.dataUrl,(p,msg)=>
       photoStatus(kind,msg||("辨識文字中… "+p+"%")),langInfo);
@@ -1096,9 +1146,9 @@ async function onPhotoPicked(kind,input){
       }else if(val("f_name")){
         photoStatus(kind,"已辨識文字；品名已有內容，未覆蓋");
       }else{
-        if(langInfo.translateFrom&&isMostlyForeign(original))
+        if(detectTextLang(original))
           photoStatus(kind,"辨識完成，翻譯成中文中…");
-        const localized=await localizeOcrName(original,langInfo);
+        const localized=await localizeOcrName(original);
         if(pendingPhoto[kind]!==pend)return;
         document.getElementById("f_name").value=localized.text;
         if(localized.provider){
@@ -1120,9 +1170,9 @@ async function onPhotoPicked(kind,input){
       if(r.currency)document.getElementById("f_currency").value=r.currency;
       let titleMsg="";
       if(r.title&&!val("f_title")){
-        if(langInfo.translateFrom&&isMostlyForeign(r.title))
+        if(detectTextLang(r.title))
           photoStatus(kind,"辨識完成，翻譯品項成中文中…");
-        const localized=await localizeOcrName(r.title,langInfo);
+        const localized=await localizeOcrName(r.title);
         if(pendingPhoto[kind]!==pend)return;
         document.getElementById("f_title").value=localized.text;
         if(localized.provider){
