@@ -848,15 +848,14 @@ function splitHtml(t){
 
 /* ---------- 照片上傳 + OCR 辨識 ----------
    照片壓縮後經同步端點存到 Google Drive，同步 JSON 只存 Drive URL，
-   絕不存 base64（Sheet A1 有 5 萬字元上限）。OCR 在瀏覽器端跑 Tesseract.js，
-   預設自動：依目的地同時載入當地語言＋英文＋繁中一起辨識（中文/英文
-   照片不會被當成當地語言），也可手動指定語言；語言包第一次用才下載，
-   多語言包第一次下載較久。辨識用原圖前處理版（放大+灰階+對比），
-   不是壓縮後的上傳小圖；自動模式結果品質差時會改用中文＋英文
-   語言包重辨識一次取較好的結果。外文品名只把辨識出的
-   文字送去翻成繁體中文（不送照片）：優先經同步後端用 Gemini AI 翻譯，
-   後端未設定金鑰或 AI 失敗時改用 Google 免費翻譯。辨識/翻譯失敗就讓
-   使用者手動填，不卡流程。 */
+   絕不存 base64（Sheet A1 有 5 萬字元上限）。
+   辨識優先用 Gemini 視覺（經同步後端 ocrPhoto，品名已翻成繁體中文）：
+   Tesseract 對小字中文收據太弱（實測全是亂碼），只保留為備援——
+   後端未設定 GEMINI_KEY 或 AI 辨識失敗時，才在瀏覽器端跑 Tesseract.js
+   （預設自動：依目的地同時載入當地語言＋英文＋繁中，也可手動指定語言；
+   辨識用原圖前處理版放大+灰階+對比，結果品質差時改用中文＋英文重認）。
+   Tesseract 路徑的外文品名只送文字去翻譯：免費翻譯先行、AI 背景更新。
+   辨識/翻譯失敗就讓使用者手動填，不卡流程。 */
 let pendingPhoto={souv:null,expense:null};
 /* OCR 語言選擇：auto=依目的地多語言一起辨識；其餘為手動指定單一語言（+eng 輔助數字） */
 const OCR_LANG_CHOICES=[
@@ -886,7 +885,7 @@ function photoFieldHtml(kind,label){
    <div class="photo-preview" id="photoPrev_${kind}"><img alt="照片預覽"></div>
    <div class="ocr-status" id="photoStatus_${kind}"></div>
    <div class="ocr-original" id="photoOriginal_${kind}"></div>
-   <div class="photo-note">外文會自動翻成中文：先用免費翻譯快速帶入，AI 翻譯完成後自動更新（只送品名文字，不送照片）</div></div>`;
+   <div class="photo-note">照片會送到 Google Gemini AI 辨識（經你的後端），品名自動翻成中文；未設定金鑰時改用手機端辨識</div></div>`;
 }
 function photoStatus(kind,msg,warn){
   const el=document.getElementById("photoStatus_"+kind);
@@ -948,15 +947,15 @@ async function decodeImage(file){
   }
   return bmp;
 }
-async function compressImage(file){
+async function compressImage(file,maxW){
   const bmp=await decodeImage(file);
   const w=bmp.naturalWidth||bmp.width,h=bmp.naturalHeight||bmp.height;
-  const scale=Math.min(1,800/w);
+  const scale=Math.min(1,(maxW||800)/w);
   const c=document.createElement("canvas");
   c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));
   c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   if(bmp.close)bmp.close();
-  return c.toDataURL("image/jpeg",0.7);
+  return c.toDataURL("image/jpeg",maxW?0.85:0.7);
 }
 /* OCR 專用前處理：辨識不要用壓縮後的小圖（800px 上傳圖字太小，
    收據只佔畫面一部分時更容易整段亂碼）。改用原圖：小圖放大到寬
@@ -1527,6 +1526,72 @@ async function translateReceiptItems(pend){
     watchAiReceiptItem(pend,item,localized);
   }
 }
+/* ---------- Gemini 視覺辨識（優先） ----------
+   照片經同步後端送 Gemini 看圖，品名已翻成繁體中文，不需再翻譯。
+   後端未設定 GEMINI_KEY（no_ai_key）或辨識失敗就丟錯，呼叫端改走
+   Tesseract 備援。送 1600px 壓縮圖：800px 上傳圖對小字收據太糊。 */
+async function ocrPhotoAi(kind,dataUrl){
+  if(!syncUrl||!accessKey)throw new Error("no_sync_key");
+  const t=trip();
+  const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({key:accessKey,action:"ocrPhoto",
+      kind:kind==="souv"?"souvenir":"expense",
+      mime:"image/jpeg",data:dataUrl.split(",")[1]||"",
+      dest:t?t.dest||"":""})});
+  if(!r.ok)throw new Error("ai-ocr-"+r.status);
+  const res=await r.json();
+  if(!res||res.ok!==true||!res.result)throw new Error((res&&res.error)||"ai-ocr-result");
+  return res.result;
+}
+/* 把 AI 辨識結果填進表單；有填到東西回 true，完全沒辨識到回 false（走備援） */
+function applyAiOcrResult(kind,pend,result){
+  if(kind==="souv"){
+    const name=String(result.name||"").trim();
+    if(!name)return false;
+    const original=String(result.original||"").trim();
+    document.getElementById("f_name").value=name;
+    pend.originalName=original&&original!==name?original:"";
+    photoOriginal(kind,pend.originalName,"AI 辨識");
+    photoStatus(kind,"AI 已辨識品名，可再修改");
+    return true;
+  }
+  const items=(Array.isArray(result.items)?result.items:[])
+    .map(x=>({name:String(x&&x.name||"").trim(),
+      original:String(x&&x.original||"").trim(),
+      amount:parseFloat(x&&x.amount)}))
+    .filter(x=>x.name&&isFinite(x.amount));
+  const total=parseFloat(result.total);
+  const store=String(result.store||"").trim();
+  if(!items.length&&!isFinite(total))return false;
+  const currencyEl=document.getElementById("f_currency");
+  const cur=String(result.currency||"").trim().toUpperCase();
+  if(cur)currencyEl.value=cur==="TWD"?"TWD":"FX";
+  else currencyEl.selectedIndex=0;
+  if(items.length>=2){
+    pend.receiptItems=items.map(x=>({id:uid(),name:x.name,original:x.original||x.name,
+      amount:x.amount,
+      providerLabel:x.original&&x.original!==x.name?"原文："+x.original+"（AI 辨識）":""}));
+    pend.receiptTotal=isFinite(total)?total:null;
+    pend.originalName="";
+    photoOriginal(kind,"");
+    document.getElementById("f_title").value="";
+    document.getElementById("f_amount").value=isFinite(total)?total:"";
+    renderReceiptItems();
+    photoStatus(kind,"AI 已拆出 "+items.length+" 個品項，請確認品名與金額後儲存");
+    return true;
+  }
+  /* 單品項或只抓到總額：單筆欄位 */
+  pend.receiptItems=null;pend.receiptTotal=null;
+  renderReceiptItems();
+  const one=items[0];
+  document.getElementById("f_title").value=one?one.name:store;
+  document.getElementById("f_amount").value=
+    isFinite(total)?total:(one?one.amount:"");
+  pend.originalName=one&&one.original&&one.original!==one.name?one.original:"";
+  photoOriginal(kind,pend.originalName,"AI 辨識");
+  photoStatus(kind,"AI 已辨識"+(store?"（"+store+"）":"")+"，已帶入品項與金額，請確認");
+  return true;
+}
 async function onPhotoPicked(kind,input){
   const file=input.files&&input.files[0];
   input.value="";
@@ -1542,7 +1607,10 @@ async function onPhotoPicked(kind,input){
   photoStatus(kind,"處理照片中…");
   try{
     pend.dataUrl=await compressImage(file); // 上傳/預覽用壓縮圖
-    /* OCR 用原圖前處理版（放大+灰階+對比），失敗就退回壓縮圖 */
+    /* AI 辨識用 1600px 圖（800px 對小字收據太糊），失敗退回壓縮圖 */
+    try{pend.aiDataUrl=await compressImage(file,1600);}
+    catch(e2){pend.aiDataUrl=pend.dataUrl;}
+    /* Tesseract 備援用原圖前處理版（放大+灰階+對比），失敗就退回壓縮圖 */
     try{pend.ocrDataUrl=await prepareOcrImage(file);}
     catch(e2){pend.ocrDataUrl=pend.dataUrl;}
   }
@@ -1560,8 +1628,20 @@ async function onPhotoPicked(kind,input){
   pend.uploadPromise=uploadPhoto(pend.dataUrl,pend.abortController&&pend.abortController.signal)
     .then(url=>{pend.url=url;})
     .catch(()=>{if(!(pend.abortController&&pend.abortController.signal.aborted))pend.uploadError=true;});
+  /* 先用 Gemini 視覺辨識；未設定金鑰/失敗/沒辨識到才走 Tesseract 備援 */
+  let aiDone=false;
+  photoStatus(kind,"AI 辨識中…");
+  try{
+    const aiResult=await ocrPhotoAi(kind,pend.aiDataUrl||pend.dataUrl);
+    if(pendingPhoto[kind]!==pend)return; // 已換照片/關表單
+    aiDone=applyAiOcrResult(kind,pend,aiResult);
+  }catch(e){
+    if(pendingPhoto[kind]!==pend)return;
+    aiDone=false;
+  }
+  if(!aiDone){
   const langInfo=ocrLangForTrip(trip(),selectedOcrLang[kind]);
-  photoStatus(kind,"辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包"+
+  photoStatus(kind,"AI 辨識未完成，改用手機端辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包"+
     (langInfo.choice==="auto"?"，多語言包下載較久":"")+"，稍等一下）");
   try{
     const text=await runOcrWithRetry(pend.ocrDataUrl||pend.dataUrl,(p,msg)=>{
@@ -1667,6 +1747,7 @@ async function onPhotoPicked(kind,input){
       clearPhotoResult(kind,true); // 欄位保持空白，只保留新照片縮圖
       photoStatus(kind,"辨識失敗，請手動填寫（照片仍會儲存）",true);
     }
+  }
   }
   pend.uploadPromise.then(()=>{
     if(pendingPhoto[kind]!==pend)return;
