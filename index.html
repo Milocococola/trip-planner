@@ -2441,17 +2441,40 @@ async function saveExpense(){
   closeModal();save();render();
 }
 function delExpense(id){if(!confirm("刪除這筆支出？"))return;const t=trip();t.expenses=t.expenses.filter(x=>x.id!==id);save();render();}
+function familyShareLink(){
+  if(!accessKey)return "";
+  return location.origin+location.pathname+"#k="+encodeURIComponent(accessKey);
+}
+async function copyFamilyLink(){
+  const link=familyShareLink();if(!link)return;
+  const el=document.getElementById("share_result");
+  try{await navigator.clipboard.writeText(link);if(el)el.textContent="已複製，貼到 LINE 傳給家人就好。";}
+  catch(e){const i=document.getElementById("f_share");if(i){i.select();document.execCommand("copy");}if(el)el.textContent="已複製，貼到 LINE 傳給家人就好。";}
+}
+async function shareFamilyLink(){
+  const link=familyShareLink();if(!link)return;
+  const text="這是我們旅程規劃 app，點連結就能看行程、紀念品清單，也能一起記分帳，大家看到的是同一份、會自動同步。連結裡有鑰匙，只在家人之間傳就好：\n"+link;
+  if(navigator.share){try{await navigator.share({title:"旅程規劃",text});return;}catch(e){if(e&&e.name==="AbortError")return;}}
+  try{await navigator.clipboard.writeText(text);const el=document.getElementById("share_result");if(el)el.textContent="已複製整段訊息，貼到 LINE 傳給家人就好。";}catch(e){}
+}
 function openSettings(){
   openModal(`<h2>同步設定</h2>
    <p class="muted">用家人分享連結（網址後面有 #k=鑰匙）開啟就會自動同步，不用設定。鑰匙只存在分享連結和這台裝置，不在公開程式碼裡。部署方法見 README。</p>
+   ${accessKey?`<h2 style="margin-top:18px">分享給家人</h2>
+   <p class="muted">把下面這個完整連結傳給家人，他們點開就會自動帶鑰匙同步，不用再手動貼鑰匙。只傳給家人，不要公開貼。</p>
+   <input id="f_share" value="${esc(familyShareLink())}" readonly onclick="this.select()">
+   <div class="actions"><button onclick="copyFamilyLink()">複製分享連結</button>
+   <button class="primary" onclick="shareFamilyLink()">傳給家人</button></div>
+   <p class="muted" id="share_result"></p>`:`<p class="muted"><b>這台裝置還沒帶鑰匙，所以還沒同步。</b>把家人分享的完整連結貼到下面「存取鑰匙」欄位（整段連結也可以，會自動抓鑰匙），按「儲存並同步」就好。</p>`}
    <label>Apps Script Web App URL</label><input id="f_url" value="${esc(syncUrl)}" placeholder="https://script.google.com/macros/s/…/exec">
-   <label>存取鑰匙</label><input id="f_key" value="${esc(accessKey)}" placeholder="分享連結 #k= 後面的鑰匙" autocomplete="off">
+   <label>存取鑰匙（或貼上完整分享連結）</label><input id="f_key" value="${esc(accessKey)}" placeholder="貼上完整分享連結，或 #k= 後面的鑰匙" autocomplete="off">
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveSettings()">儲存並同步</button></div>
    <div class="actions"><button onclick="testAiTranslate()">測試 AI 翻譯</button></div>
    <p class="muted" id="ai_test_result"></p>
    <h2 style="margin-top:22px">加入主畫面</h2>
    <p class="muted">把旅程規劃放到手機主畫面，像 App 一樣點圖示開啟，離線也能看已同步的行程。<br>
+   <b>先在要加入的那個瀏覽器用分享連結開過一次</b>（右上角顯示「已同步 ✓」）再加入主畫面；Safari、Chrome 和主畫面 App 的儲存是分開的，換一個開就要重新帶一次鑰匙。<br>
    iPhone（Safari）：點下方「分享」→「加入主畫面」。<br>
    Android（Chrome）：點右上選單「⋮」→「安裝應用程式／加入主畫面」。</p>
    <div class="actions" id="install_row" style="display:none"><button class="primary" onclick="installApp()">📲 安裝到主畫面</button></div>
@@ -2461,7 +2484,10 @@ function openSettings(){
 }
 async function saveSettings(){
   syncUrl=val("f_url");localStorage.setItem(LS_URL,syncUrl);
-  accessKey=val("f_key");if(accessKey)localStorage.setItem(LS_KEY,accessKey);else localStorage.removeItem(LS_KEY);
+  accessKey=val("f_key").trim();
+  const pasted=accessKey.match(/[#&]k=([^&\s]+)/);
+  if(pasted){try{accessKey=decodeURIComponent(pasted[1]);}catch(e){accessKey=pasted[1];}}
+  if(accessKey)localStorage.setItem(LS_KEY,accessKey);else localStorage.removeItem(LS_KEY);
   closeModal();
   if(syncUrl)await loadRemote();else setSync("local","離線本機");
   render();
