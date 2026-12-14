@@ -166,6 +166,9 @@ textarea{min-height:68px}
 .ai-photo-preview{position:relative;margin-top:10px}
 .ai-photo-preview img{width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:var(--soft);display:block}
 .ai-photo-remove{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border-color:transparent;min-height:40px;padding:7px 14px}
+.ai-photo-row{display:flex;gap:8px;align-items:stretch}
+.ai-photo-row .ai-camera-btn{flex:1 1 auto;min-width:0;min-height:56px;font-size:17px;background:var(--teal);border-color:var(--teal);color:#fff}
+.ai-photo-row .ai-album-btn{flex:0 0 auto;min-width:0;width:auto;min-height:56px;font-size:14px;padding-left:14px;padding-right:14px;white-space:nowrap}
 .ai-send{width:100%;min-height:52px;font-size:16px;margin-top:12px}
 .ai-send:disabled{opacity:.55}
 .ai-id-row{display:flex;align-items:center;gap:10px;margin-top:10px}
@@ -2065,7 +2068,11 @@ function aiHtml(t){
     h+=`<div class="empty">還沒有你的對話。拍一張照片，或直接打問題問 AI 吧！</div>`;
   }
   h+=`<div class="card">
-    <button class="photo-btn" onclick="document.getElementById('ai_file').click()">📷 拍照／上傳照片（可選）</button>
+    <div class="ai-photo-row">
+      <button class="photo-btn ai-camera-btn" onclick="document.getElementById('ai_camera').click()">📷 拍照</button>
+      <button class="photo-btn ai-album-btn" onclick="document.getElementById('ai_file').click()">🖼 從相簿選</button>
+    </div>
+    <input type="file" id="ai_camera" accept="image/*" capture="environment" style="display:none" onchange="aiPhotoChosen(this)">
     <input type="file" id="ai_file" accept="image/*" style="display:none" onchange="aiPhotoChosen(this)">
     ${aiPhoto?`<div class="ai-photo-preview"><img src="${aiPhoto}" alt="待提問照片">
       <button class="ai-photo-remove" onclick="removeAiPhoto()">✕ 移除照片</button></div>`:""}
