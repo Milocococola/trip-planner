@@ -995,7 +995,7 @@ function isMostlyForeign(text){
 async function translateWithAi(text){
   const q=String(text||"").trim().slice(0,200);
   if(!q)throw new Error("translate-input");
-  if(!syncUrl||!accessKey)throw new Error("no_ai_key");
+  if(!syncUrl||!accessKey)throw new Error("no_sync_key");
   const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
     body:JSON.stringify({key:accessKey,action:"translate",text:q})});
   if(!r.ok)throw new Error("ai-translate-"+r.status);
@@ -1019,11 +1019,29 @@ async function translateFreeToZhTw(text,sourceLang){
   return String(translated).trim();
 }
 /* 翻譯品名：先 AI，後端未設定金鑰（no_ai_key）或 AI 任何失敗時用免費翻譯 */
+function aiFailReason(e){
+  const m=String(e&&e.message||e||"");
+  if(m==="no_ai_key")return "後端還沒讀到 GEMINI_KEY";
+  if(m==="no_sync_key")return "這台裝置還沒帶同步鑰匙，請用家人分享連結開啟";
+  if(m==="unauthorized")return "同步鑰匙不正確";
+  return "AI 翻譯暫時失敗（"+m+"）";
+}
 async function translateToZhTw(text,sourceLang){
   try{
     return {text:await translateWithAi(text),provider:"AI 翻譯"};
   }catch(e){
-    return {text:await translateFreeToZhTw(text,sourceLang),provider:"免費翻譯"};
+    return {text:await translateFreeToZhTw(text,sourceLang),provider:"免費翻譯，"+aiFailReason(e)};
+  }
+}
+async function testAiTranslate(){
+  const out=document.getElementById("ai_test_result");
+  if(document.getElementById("f_url")){syncUrl=val("f_url");accessKey=val("f_key");}
+  if(out)out.textContent="測試中…";
+  try{
+    const t=await translateWithAi("ขนมมะพร้าว");
+    if(out)out.textContent="✅ AI 翻譯已生效：ขนมมะพร้าว → "+t;
+  }catch(e){
+    if(out)out.textContent="❌ 還沒生效："+aiFailReason(e)+"。請到 Apps Script「旅程規劃同步」→ 專案設定 → 指令碼屬性，確認有 GEMINI_KEY 這一列並已儲存。";
   }
 }
 /* 外文品名翻成繁中；依辨識文字本身判斷語言，中文為主直接用原文，
@@ -1381,6 +1399,8 @@ function openSettings(){
    <label>存取鑰匙</label><input id="f_key" value="${esc(accessKey)}" placeholder="分享連結 #k= 後面的鑰匙" autocomplete="off">
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveSettings()">儲存並同步</button></div>
+   <div class="actions"><button onclick="testAiTranslate()">測試 AI 翻譯</button></div>
+   <p class="muted" id="ai_test_result"></p>
    <div class="actions"><button onclick="exportData()">匯出資料 JSON</button>
    <button class="danger" onclick="resetData()">清除本機資料</button></div>`);
 }
