@@ -851,7 +851,9 @@ function splitHtml(t){
    絕不存 base64（Sheet A1 有 5 萬字元上限）。OCR 在瀏覽器端跑 Tesseract.js，
    預設自動：依目的地同時載入當地語言＋英文＋繁中一起辨識（中文/英文
    照片不會被當成當地語言），也可手動指定語言；語言包第一次用才下載，
-   多語言包第一次下載較久。外文品名只把辨識出的
+   多語言包第一次下載較久。辨識用原圖前處理版（放大+灰階+對比），
+   不是壓縮後的上傳小圖；自動模式結果品質差時會改用中文＋英文
+   語言包重辨識一次取較好的結果。外文品名只把辨識出的
    文字送去翻成繁體中文（不送照片）：優先經同步後端用 Gemini AI 翻譯，
    後端未設定金鑰或 AI 失敗時改用 Google 免費翻譯。辨識/翻譯失敗就讓
    使用者手動填，不卡流程。 */
@@ -878,6 +880,7 @@ function photoFieldHtml(kind,label){
   return `<div class="photo-box">
    <button type="button" class="photo-btn" onclick="document.getElementById('photo_${kind}').click()">📷 ${label}</button>
    <input type="file" id="photo_${kind}" accept="image/*" style="display:none" onchange="onPhotoPicked('${kind}',this)">
+   <div class="photo-note">📸 拍照時讓收據/商品填滿畫面、光線充足，辨識較準</div>
    <div class="chip-label">辨識語言（自動會同時認中文、英文與當地語言）</div>
    <div class="chip-row" id="ocrLang_${kind}">${chips}</div>
    <div class="photo-preview" id="photoPrev_${kind}"><img alt="照片預覽"></div>
@@ -930,7 +933,8 @@ function photoThumb(url){
   return (url&&/^https:\/\//.test(url))?
     `<a href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img class="thumb" src="${esc(url)}" alt="照片" loading="lazy"></a>`:"";
 }
-async function compressImage(file){
+/* 解碼原圖（處理 EXIF 方向）；上傳壓縮與 OCR 前處理共用 */
+async function decodeImage(file){
   let bmp=null;
   try{bmp=await createImageBitmap(file,{imageOrientation:"from-image"});}
   catch(e){try{bmp=await createImageBitmap(file);}catch(e2){}}
@@ -942,6 +946,10 @@ async function compressImage(file){
       img.src=u;
     });
   }
+  return bmp;
+}
+async function compressImage(file){
+  const bmp=await decodeImage(file);
   const w=bmp.naturalWidth||bmp.width,h=bmp.naturalHeight||bmp.height;
   const scale=Math.min(1,800/w);
   const c=document.createElement("canvas");
@@ -949,6 +957,47 @@ async function compressImage(file){
   c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   if(bmp.close)bmp.close();
   return c.toDataURL("image/jpeg",0.7);
+}
+/* OCR 專用前處理：辨識不要用壓縮後的小圖（800px 上傳圖字太小，
+   收據只佔畫面一部分時更容易整段亂碼）。改用原圖：小圖放大到寬
+   1600（最多放大 2.5 倍）、大圖縮到寬 2600 避免太慢，再轉灰階並
+   用亮度百分位拉伸對比，讓淡字/陰影下的字更清楚。 */
+async function prepareOcrImage(file){
+  const bmp=await decodeImage(file);
+  const w=bmp.naturalWidth||bmp.width,h=bmp.naturalHeight||bmp.height;
+  let scale=1;
+  if(w<1600)scale=Math.min(2.5,1600/w);
+  else if(w>2600)scale=2600/w;
+  if(h*scale>4200)scale=4200/h; // 超長圖限制高度，避免 canvas 過大
+  const c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));
+  const ctx=c.getContext("2d",{willReadFrequently:true});
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality="high";
+  ctx.drawImage(bmp,0,0,c.width,c.height);
+  if(bmp.close)bmp.close();
+  try{
+    const img=ctx.getImageData(0,0,c.width,c.height),d=img.data;
+    /* 先算亮度分佈，取 2%/98% 百分位當黑白點拉伸對比 */
+    const hist=new Uint32Array(256);
+    for(let i=0;i<d.length;i+=4){
+      const y=Math.round(0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]);
+      d[i]=y;hist[y]++; // 先把灰階暫存在 R 通道
+    }
+    const total=c.width*c.height;
+    let lo=0,hi=255,acc=0;
+    for(let v=0;v<256;v++){acc+=hist[v];if(acc>=total*0.02){lo=v;break;}}
+    acc=0;
+    for(let v=255;v>=0;v--){acc+=hist[v];if(acc>=total*0.02){hi=v;break;}}
+    const range=Math.max(1,hi-lo);
+    for(let i=0;i<d.length;i+=4){
+      let y=Math.round((d[i]-lo)*255/range);
+      y=y<0?0:y>255?255:y;
+      d[i]=d[i+1]=d[i+2]=y;d[i+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+  }catch(e){/* 前處理失敗就用原圖縮放版辨識，不擋流程 */}
+  return c.toDataURL("image/jpeg",0.92);
 }
 async function uploadPhoto(dataUrl,signal){
   if(!syncUrl||!accessKey)throw new Error("no-sync");
@@ -1167,6 +1216,70 @@ async function runOcr(dataUrl,onProgress,langInfo){
   }});
   return (data&&data.text)||"";
 }
+/* OCR 結果品質評分：拆出的品項數、抓到的金額、中文行數加分，
+   無意義碎片行扣分。用來判斷要不要換語言包重辨識、以及兩次
+   結果取哪個。 */
+function ocrQualityScore(text,kind){
+  const raw=String(text||"");
+  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const hanLines=lines.filter(l=>(l.match(/[\u3400-\u9fff]/g)||[]).length>=2).length;
+  const hanChars=(raw.match(/[\u3400-\u9fff]/g)||[]).length;
+  const fragmentLines=lines.filter(l=>isFragmentLine(l)).length;
+  const meaningful=firstMeaningfulLine(raw);
+  let items=0,amount=null;
+  if(kind==="expense"){
+    items=parseReceiptItems(raw).items.length;
+    amount=parseReceipt(raw).amount;
+  }
+  const score=items*30+(amount!==null?25:0)+hanLines*8+
+    Math.min(hanChars,60)*0.5+(meaningful?10:0)+
+    Math.min(lines.length,20)-fragmentLines*8;
+  return {score,items,amount,hanLines,hanChars,fragmentLines,
+    lineCount:lines.length,meaningful};
+}
+/* 結果差到值得換語言包重試：記帳拆不出多品項又抓不到金額、
+   抓不到有意義品名，或文字多半是無意義短片段。 */
+function needsOcrRetry(text,kind){
+  const q=ocrQualityScore(text,kind);
+  if(!q.lineCount)return true;
+  if(q.fragmentLines>=2&&q.fragmentLines/q.lineCount>=0.4)return true;
+  if(!q.meaningful)return true; // 連一個像樣的品名都挑不出來
+  if(kind==="expense")return q.items<2&&q.amount===null;
+  return false;
+}
+/* 多段重試：自動模式先用多語言包辨識（例如曼谷 tha+eng+chi_tra），
+   結果品質差時自動改用 chi_tra+eng 再辨識一次，取評分較高的結果。
+   中文收據在泰文包干擾下常整段亂碼，換純中文包通常就正常。
+   手動選語言時尊重使用者選擇，不重試；自動本來就是 chi_tra+eng
+   （台灣/香港目的地）也不用重試。 */
+async function runOcrWithRetry(dataUrl,onProgress,langInfo,kind){
+  const info=langInfo||ocrLangForTrip(trip());
+  const text=await runOcr(dataUrl,onProgress,info);
+  if(info.choice!=="auto"||info.ocr==="chi_tra+eng")return text;
+  if(!needsOcrRetry(text,kind))return text;
+  if(onProgress)onProgress(null,"辨識結果不佳，改用中文＋英文再辨識一次…");
+  try{
+    const retryText=await runOcr(dataUrl,onProgress,
+      {ocr:"chi_tra+eng",label:"繁體中文＋英文",choice:"auto"});
+    return ocrQualityScore(retryText,kind).score>ocrQualityScore(text,kind).score?
+      retryText:text;
+  }catch(e){
+    return text; // 重試失敗就用第一次結果，不擋流程
+  }
+}
+/* 無意義英文碎片行：沒有中/泰/日/韓文字，英文又全是 1–2 字母短單字
+   拼湊（如「ba or a Ea」），通常是多語言包把中文硬認成英文的亂碼，
+   不能當品名。合法短品名如「iCHEF」「LINE Pay」單字較長，不會誤殺。 */
+function isFragmentLine(line){
+  const s=String(line||"").trim();
+  if(!s)return true;
+  if(/[\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/.test(s))return false;
+  const tokens=s.split(/[^A-Za-z]+/).filter(Boolean);
+  if(!tokens.length)return true; // 純符號/數字行
+  if(tokens.every(t=>t.length<=2))return true;
+  const avg=tokens.reduce((a,t)=>a+t.length,0)/tokens.length;
+  return tokens.length>=3&&avg<2.5;
+}
 /* 取第一行有意義的文字：偏好有中英文、長度適中、數字比例低的行 */
 function firstMeaningfulLine(text){
   const skip=/^(receipt|invoice|tax invoice|cash receipt|收據|發票|統一發票|明細|tel|phone|電話|www\.|http)/i;
@@ -1174,6 +1287,7 @@ function firstMeaningfulLine(text){
   let best="",bestScore=-1;
   lines.forEach((line,i)=>{
     if(skip.test(line))return;
+    if(isFragmentLine(line))return; // 亂碼碎片不當品名，寧可留空手填
     const letters=(line.match(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/g)||[]).length;
     if(letters<2)return;
     const digits=(line.match(/\d/g)||[]).length;
@@ -1284,6 +1398,7 @@ function parseReceiptItems(text){
     name=name.replace(/[\s\-–—•·*#:：,，]+$/,"").trim();
     const letters=(name.match(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/g)||[]).length;
     if(letters<2)continue; // 沒品名的數字行（條碼、序號等）
+    if(isFragmentLine(name))continue; // 亂碼碎片品名（如 ba or a Ea）不當品項
     if(qty&&qty>1&&!/[x×]\s*\d+\s*$/i.test(name))name=name+" ×"+qty;
     items.push({name:name.slice(0,60),amount});
   }
@@ -1425,7 +1540,12 @@ async function onPhotoPicked(kind,input){
   pendingPhoto[kind]=pend;
   clearPhotoResult(kind);
   photoStatus(kind,"處理照片中…");
-  try{pend.dataUrl=await compressImage(file);}
+  try{
+    pend.dataUrl=await compressImage(file); // 上傳/預覽用壓縮圖
+    /* OCR 用原圖前處理版（放大+灰階+對比），失敗就退回壓縮圖 */
+    try{pend.ocrDataUrl=await prepareOcrImage(file);}
+    catch(e2){pend.ocrDataUrl=pend.dataUrl;}
+  }
   catch(e){
     if(pendingPhoto[kind]!==pend)return;
     clearPhotoResult(kind);
@@ -1444,10 +1564,10 @@ async function onPhotoPicked(kind,input){
   photoStatus(kind,"辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包"+
     (langInfo.choice==="auto"?"，多語言包下載較久":"")+"，稍等一下）");
   try{
-    const text=await runOcr(pend.dataUrl,(p,msg)=>{
+    const text=await runOcrWithRetry(pend.ocrDataUrl||pend.dataUrl,(p,msg)=>{
       if(pendingPhoto[kind]===pend)
         photoStatus(kind,msg||("辨識文字中… "+p+"%"));
-    },langInfo);
+    },langInfo,kind);
     if(pendingPhoto[kind]!==pend)return; // 已換照片/關表單
     if(kind==="souv"){
       const original=firstMeaningfulLine(text);
