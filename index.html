@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>旅程規劃</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b6e5d">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="旅程規劃">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
@@ -152,6 +160,10 @@ textarea{min-height:68px}
 .receipt-add{margin-top:10px;min-height:42px;padding:8px 16px}
 .nav-btn{display:inline-block;background:var(--soft);border:1px solid var(--line);color:var(--teal-dark);border-radius:999px;padding:6px 14px;min-height:36px;font-size:13px;font-weight:900;text-decoration:none}
 @media(prefers-color-scheme:dark){.nav-btn{color:var(--teal)}}
+.tool-row{display:flex;gap:8px;margin-bottom:12px}
+.tool-row button{flex:1;min-height:46px;font-size:15px}
+#export_text{min-height:300px;font-size:14px;line-height:1.6}
+.map-embed{width:100%;height:320px;border:1px solid var(--line);border-radius:16px;margin:10px 0}
 .weather{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;margin-bottom:12px;font-size:14px;font-weight:700;box-shadow:var(--shadow)}
 .weather .muted{font-weight:400}
 .pack-row{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
@@ -768,6 +780,7 @@ function itemsHtml(t){
   h+=`<div class="day-banner"><img src="${vis[0]}" alt="" loading="lazy">
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])}</div></div></div>`;
   h+=weatherHtml(t,view.day);
+  h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程給家人</button></div>`;
   const list=t.items.filter(i=>i.date===view.day);
   const pending=list.filter(i=>/待訂|待預訂|未訂/.test(i.title+i.note));
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
@@ -1803,6 +1816,97 @@ function navUrl(i,t){
   const q=(i.place+(t.dest&&!i.place.includes(t.dest)?" "+t.dest:"")).trim();
   return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q);
 }
+/* ---------- 當日路線＋匯出行程 ---------- */
+function placeQuery(place,t){
+  return (place+(t.dest&&!place.includes(t.dest)?" "+t.dest:"")).trim();
+}
+function dayPlaces(t,date){
+  const out=[];
+  t.items.filter(i=>i.date===date&&i.place).forEach(i=>{
+    const q=placeQuery(i.place,t);
+    if(out[out.length-1]!==q)out.push(q);
+  });
+  return out;
+}
+function dayRouteUrl(t,date){
+  const places=dayPlaces(t,date);
+  if(!places.length)return "";
+  if(places.length===1)return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(places[0]);
+  let url="https://www.google.com/maps/dir/?api=1&origin="+encodeURIComponent(places[0])+
+    "&destination="+encodeURIComponent(places[places.length-1]);
+  const mid=places.slice(1,-1);
+  if(mid.length)url+="&waypoints="+mid.map(encodeURIComponent).join("%7C");
+  return url;
+}
+function openDayRoute(){
+  const t=trip();if(!t)return;
+  const places=dayPlaces(t,view.day);
+  if(!places.length){alert("這天還沒有填地點的行程，先在行程項目填上地點，路線就會自動串起來。");return;}
+  const url=dayRouteUrl(t,view.day);
+  const embed=places.length===1
+    ?"https://maps.google.com/maps?q="+encodeURIComponent(places[0])+"&output=embed"
+    :"https://maps.google.com/maps?saddr="+encodeURIComponent(places[0])+
+     "&daddr="+places.slice(1).map(encodeURIComponent).join("+to:")+"&output=embed";
+  openModal(`<h2>🗺 ${fmtDay(view.day)} 當日路線</h2>
+   <p class="muted">${places.map((x,i)=>(i+1)+". "+esc(x)).join("<br>")}</p>
+   <iframe class="map-embed" src="${embed}" loading="lazy" title="當日路線地圖"></iframe>
+   <div class="actions"><button onclick="closeModal()">關閉</button>
+   <a href="${url}" target="_blank" rel="noopener" style="flex:1"><button class="primary" style="width:100%">在 Google Maps 開啟路線</button></a></div>`);
+}
+function exportText(t){
+  const lines=[];
+  lines.push("✈️ "+t.name);
+  lines.push("📍 "+t.dest+"・"+t.start+" ～ "+t.end+"（"+datesOf(t).length+" 天）");
+  if(t.members&&t.members.length)lines.push("👥 "+t.members.map(m=>m.name).join("、"));
+  if(t.warn)lines.push("⚠️ "+t.warn);
+  datesOf(t).forEach(d=>{
+    lines.push("");
+    lines.push("【"+fmtDay(d)+"】");
+    const list=t.items.filter(i=>i.date===d);
+    if(!list.length){lines.push("（無行程）");return;}
+    list.forEach(i=>{
+      lines.push((i.time||"--:--")+" "+i.title+(i.place?"（"+i.place+"）":""));
+      if(i.note)lines.push("　"+i.note);
+    });
+  });
+  return lines.join("\n");
+}
+function openExport(){
+  const t=trip();if(!t)return;
+  openModal(`<h2>📤 匯出行程給家人</h2>
+   <p class="muted">文字版行程，可先編輯再複製、分享或下載，貼到 LINE 給家人看。</p>
+   <textarea id="export_text">${esc(exportText(t))}</textarea>
+   <div class="actions"><button class="primary" onclick="copyExport()">📋 一鍵複製</button>
+   <button onclick="shareExport()">分享</button></div>
+   <div class="actions"><button onclick="downloadExport()">下載 .txt</button>
+   <button onclick="closeModal()">關閉</button></div>
+   <p class="muted" id="export_msg"></p>`);
+}
+function exportMsg(m){const el=document.getElementById("export_msg");if(el)el.textContent=m;}
+async function copyExport(){
+  const text=val("export_text");
+  try{await navigator.clipboard.writeText(text);exportMsg("已複製，貼到 LINE 就可以傳給家人了 ✓");}
+  catch(e){
+    const ta=document.getElementById("export_text");ta.select();
+    try{document.execCommand("copy");exportMsg("已複製，貼到 LINE 就可以傳給家人了 ✓");}
+    catch(e2){exportMsg("複製失敗，請長按文字手動複製。");}
+  }
+}
+async function shareExport(){
+  const t=trip(),text=val("export_text");
+  if(navigator.share){
+    try{await navigator.share({title:t?t.name:"旅程規劃",text});return;}
+    catch(e){if(e&&e.name==="AbortError")return;}
+  }
+  copyExport();
+}
+function downloadExport(){
+  const t=trip();
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([val("export_text")],{type:"text/plain;charset=utf-8"}));
+  a.download=(t?t.name:"旅程")+"行程.txt";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
 const CITY_COORDS={
  "曼谷":[13.7563,100.5018],"清邁":[18.7883,98.9853],"台北":[25.033,121.5654],
  "東京":[35.6762,139.6503],"大阪":[34.6937,135.5023],"京都":[35.0116,135.7681],
@@ -2346,8 +2450,14 @@ function openSettings(){
    <button class="primary" onclick="saveSettings()">儲存並同步</button></div>
    <div class="actions"><button onclick="testAiTranslate()">測試 AI 翻譯</button></div>
    <p class="muted" id="ai_test_result"></p>
+   <h2 style="margin-top:22px">加入主畫面</h2>
+   <p class="muted">把旅程規劃放到手機主畫面，像 App 一樣點圖示開啟，離線也能看已同步的行程。<br>
+   iPhone（Safari）：點下方「分享」→「加入主畫面」。<br>
+   Android（Chrome）：點右上選單「⋮」→「安裝應用程式／加入主畫面」。</p>
+   <div class="actions" id="install_row" style="display:none"><button class="primary" onclick="installApp()">📲 安裝到主畫面</button></div>
    <div class="actions"><button onclick="exportData()">匯出資料 JSON</button>
    <button class="danger" onclick="resetData()">清除本機資料</button></div>`);
+  if(window.deferredInstallPrompt){const r=document.getElementById("install_row");if(r)r.style.display="flex";}
 }
 async function saveSettings(){
   syncUrl=val("f_url");localStorage.setItem(LS_URL,syncUrl);
@@ -2364,6 +2474,23 @@ function exportData(){
 function resetData(){
   if(!confirm("清除這台裝置的資料並回到曼谷範例？（Sheet 上的資料不受影響）"))return;
   localStorage.removeItem(LS_DATA);state=seedData();saveLocal();view={tripId:null,tab:"items",day:null};closeModal();render();
+}
+/* ---------- PWA：加入主畫面＋離線快取 ---------- */
+window.deferredInstallPrompt=null;
+window.addEventListener("beforeinstallprompt",e=>{
+  e.preventDefault();window.deferredInstallPrompt=e;
+  const r=document.getElementById("install_row");if(r)r.style.display="flex";
+});
+async function installApp(){
+  const p=window.deferredInstallPrompt;
+  if(!p){alert("請用瀏覽器選單加入主畫面：iPhone Safari 分享→加入主畫面；Android Chrome 選單→安裝應用程式。");return;}
+  p.prompt();
+  try{await p.userChoice;}catch(e){}
+  window.deferredInstallPrompt=null;
+  const r=document.getElementById("install_row");if(r)r.style.display="none";
+}
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{});});
 }
 init();
 </script>
