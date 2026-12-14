@@ -109,6 +109,11 @@ textarea{min-height:68px}
 .progress div{height:100%;background:var(--teal);border-radius:999px;transition:width .3s}
 .rec{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
 .rec:last-child{border-bottom:0}
+.chip-row{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0 2px}
+.chip{background:var(--soft);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:7px 13px;min-height:40px;font-size:13px;font-weight:700}
+.chip:active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.chip-label{font-size:12px;color:var(--muted);font-weight:700;margin-top:10px}
+.souv-note{display:block;color:var(--muted);font-size:12px;font-weight:400}
 .empty{text-align:center;color:var(--muted);padding:30px 12px;background:var(--card);border:1px dashed var(--line);border-radius:var(--radius);margin-bottom:12px}
 .sync{font-size:12px;font-weight:900;padding:5px 11px;border-radius:999px;background:color-mix(in srgb,var(--teal) 15%,var(--card));color:var(--teal-dark);white-space:nowrap}
 @media(prefers-color-scheme:dark){.sync{color:var(--teal)}}
@@ -228,6 +233,278 @@ const SPOTS={
 ["聖淘沙","樂園","聖淘沙","環球影城、海灘"],
 ["老巴剎 Lau Pa Sat","美食","市中心","沙嗲街，維多利亞建築市場"]]
 };
+
+/* ---------- 紀念品推薦資料（依目的地關鍵字比對，中英文皆可） ----------
+   順序：特定城市在前、國家通稱在後，例如「日本大阪」會先命中大阪而非東京。
+   每項格式：[品名, 建議購買場所, 備註（約略價格或注意事項）] */
+const SOUVENIR_IDEAS=[
+{city:"大阪",keys:["大阪","osaka"],places:["心齋橋藥妝店","道頓堀","黑門市場","梅田百貨","唐吉訶德","關西機場免稅店"],items:[
+["月化粧牛奶饅頭","大阪車站/機場","大阪經典伴手禮，約¥1,000/盒"],
+["岩おこし（粟米餅）","道頓堀","江戶時代老舖點心，薑味最經典"],
+["章魚燒材料包＋醬汁","超市/唐吉訶德","在家重現大阪味，約¥500"],
+["大阪燒醬（オタフク）","超市","關西風味醬汁，托運防漏"],
+["くいだおれ太郎餅乾","道頓堀","道頓堀地標造型餅乾"],
+["日清自製杯麵","日清泡麵博物館","自己畫杯身選配料，獨一無二"],
+["USJ 瑪利歐周邊","環球影城","園區限定，星星爆米花桶最熱門"],
+["阪神虎周邊","甲子園/梅田","大阪在地球隊，毛巾球衣"],
+["黑門市場乾貨（昆布、香菇）","黑門市場","乾貨可帶，肉類海鮮加工品先查檢疫"],
+["心齋橋藥妝","心齋橋藥妝店","比價後再買，藥品自用限量"]]},
+{city:"京都",keys:["京都","kyoto"],places:["京都車站","錦市場","清水坂","祇園","嵐山","伊勢丹"],items:[
+["宇治抹茶（丸久小山園）","京都車站/宇治","抹茶粉與抹茶菓子，約¥1,500起"],
+["生八橋","清水坂/京都車站","京都名菓，賞味期限約1週"],
+["阿闍梨餅","滿月/京都車站","常排隊，Q彈紅豆餅，期限短"],
+["茶之菓抹茶巧克力","MALEBRANCHE","京都限定，抹茶白巧克力夾心"],
+["七味唐辛子","八坂神社前老舖","現磨七味，香氣十足"],
+["京漬物（千枚漬）","錦市場","多需冷藏，確認保存方式再買"],
+["よーじや吸油面紙","祇園","京都老牌，藝妓圖案經典"],
+["清水燒陶器","清水坂","手作茶杯小皿，注意防撞包裝"],
+["京扇子/和紙小物","祇園","輕巧好帶，送禮體面"],
+["嵐山竹製品","嵐山","竹籃竹筷，嵐山散策順買"]]},
+{city:"沖繩",keys:["沖繩","okinawa"],places:["國際通","牧志公設市場","AEON/唐吉訶德","美國村","機場免稅店"],items:[
+["紅芋塔","御菓子御殿","沖繩第一伴手禮，約¥1,200/盒"],
+["雪鹽餅乾","國際通","宮古島雪鹽，鹹甜涮嘴"],
+["黑糖（波照間島）","牧志公設市場","沖繩黑糖塊與黑糖菓子"],
+["沖繩麵乾麵＋湯包","超市","回家煮沖繩麵，約¥600"],
+["泡盛","國際通酒專","酒類免稅額度1公升，注意總量"],
+["琉球玻璃杯","國際通","手工吹製，色彩繽紛防撞"],
+["風獅爺小物","國際通","守護神造型磁鐵與擺飾"],
+["Orion 啤酒周邊","國際通","沖繩限定T恤與杯子"],
+["島辣椒醬（コーレーグース）","超市","泡盛辣椒，滴幾滴提味"],
+["芒果/鳳梨加工乾果","國際通","新鮮水果不能帶回台灣，買乾果"]]},
+{city:"東京・日本",keys:["東京","tokyo","日本","japan"],places:["東京車站一番街","淺草仲見世","銀座","唐吉訶德/藥妝店","秋葉原","機場免稅店"],items:[
+["東京香蕉蛋糕","東京車站/機場","賞味期限約7天，最後一天再買"],
+["NY Perfect Cheese","東京車站","常排隊限購，起司奶油餅乾"],
+["PRESS BUTTER SAND","東京車站","焦糖奶油夾心餅乾"],
+["雷門人形燒","淺草仲見世","淺草名物，紅豆內餡"],
+["舟和芋羊羹","淺草","地瓜羊羹，冷藏保存期限短"],
+["KitKat 日本限定口味","唐吉訶德/機場","抹茶、清酒等限定口味"],
+["茅乃舍高湯包","百貨/機場","天然高湯包，煮湯煮麵都方便"],
+["銀座餅乾禮盒","銀座","資生堂Parlour/West經典禮盒"],
+["藥妝（合利他命等）","藥妝店","藥品入境自用限量，保留收據"],
+["扭蛋/動漫周邊","秋葉原","扭蛋機與限定公仔"],
+["東京限定星巴克杯","星巴克","城市杯收藏款"]]},
+{city:"釜山",keys:["釜山","busan"],places:["南浦洞","札嘎其市場","海雲台","樂天百貨","甘川文化村","Olive Young"],items:[
+["三進魚糕真空包","南浦洞","釜山名物，確認冷藏與保存期限"],
+["韓國海苔","樂天超市","約₩5,000/包起，多買送人"],
+["種子糖餅材料","南浦洞","釜山名物씨앗호떡，現吃最香"],
+["甘川文化村小王子周邊","甘川文化村","彩色山城限定小物"],
+["柚子茶/五味子茶","樂天超市","韓國傳統茶，玻璃罐防撞"],
+["Olive Young 美妝","Olive Young","面膜與保養，退稅記得辦"],
+["乾海鮮零食","札嘎其市場","水產加工品先查台灣檢疫規定"],
+["釜山限定星巴克杯","星巴克","城市杯收藏款"],
+["海雲台紀念小物","海雲台","貝殼與沙灘主題小物"],
+["釜山燒酒（대선）","超市","酒類免稅額度1公升"]]},
+{city:"首爾・韓國",keys:["首爾","seoul","韓國","korea"],places:["明洞","弘大","廣藏市場","樂天免稅店","Olive Young","仁川機場免稅店"],items:[
+["韓國海苔","樂天超市","約₩5,000/包起，送禮首選"],
+["蜂蜜奶油杏仁果（HBAF）","明洞","各種限定口味，約₩7,000"],
+["正官庄人蔘產品","樂天免稅店","高價品保留收據，自用為主"],
+["Olive Young 美妝保養","Olive Young","面膜、精華，退稅記得辦"],
+["柚子茶","樂天超市","玻璃罐裝托運防撞"],
+["韓式辣醬/大醬","樂天超市","真空或罐裝，托運防漏"],
+["廣藏市場傳統菓子","廣藏市場","藥菓、麻花捲等韓式點心"],
+["K-pop 專輯周邊","明洞/弘大","專輯與官方周邊"],
+["香蕉牛奶造型周邊","便利商店","鮮奶不能帶，買造型小物"],
+["首爾限定星巴克杯","星巴克","城市杯收藏款"]]},
+{city:"黃刀鎮",keys:["黃刀鎮","yellowknife"],places:["黃刀鎮市區禮品店","北極圈遊客中心","原住民工藝店","機場禮品店"],items:[
+["極光明信片/磁鐵","市區禮品店","極光之都限定圖案"],
+["極光攝影集/海報","市區禮品店","專業攝影師作品，捲筒好帶"],
+["原住民串珠工藝品","原住民工藝店","手工串珠，動物皮毛製品先查檢疫"],
+["楓糖漿","超市/禮品店","加拿大經典，約CAD 12起"],
+["冰酒","酒專","酒類免稅額度1公升"],
+["北極熊/馴鹿造型小物","市區禮品店","北方動物造型紀念品"],
+["Yellowknife 極光T恤","市區禮品店","極光主題服飾"],
+["野生藍莓果醬","超市","北方野莓，玻璃罐防撞"],
+["鑽石礦紀念品","市區禮品店","黃刀鎮是鑽石之都，貴重品保留收據"],
+["極地保暖帽手套","市區戶外店","零下40度實用裝備"]]},
+{city:"卡加利",keys:["卡加利","calgary"],places:["卡加利塔禮品店","史蒂芬大道","CF Chinook Centre","班夫小鎮","機場免稅店"],items:[
+["牛仔帽造型小物","史蒂芬大道","牛仔節城市象徵"],
+["楓糖漿","超市/禮品店","加拿大經典，約CAD 12起"],
+["冰酒","酒專","酒類免稅額度1公升"],
+["班夫國家公園紀念品","班夫小鎮","路易斯湖明信片與磁鐵"],
+["麋鹿/加拿大鵝造型小物","市區禮品店","加拿大動物造型"],
+["Roots 服飾","CF Chinook Centre","加拿大國民品牌"],
+["Tim Hortons 咖啡","Tim Hortons","加拿大國民咖啡豆與杯子"],
+["原住民圖騰工藝品","市區禮品店","圖騰版畫與木雕"],
+["落磯山脈攝影集","市區書店","山景攝影作品"],
+["Calgary Flames 周邊","市區禮品店","冰球隊球衣與帽子"]]},
+{city:"溫哥華・加拿大",keys:["溫哥華","vancouver","加拿大","canada"],places:["煤氣鎮","格蘭維爾島","CF Pacific Centre","史丹利公園禮品店","機場免稅店"],items:[
+["楓糖漿/楓糖餅乾","煤氣鎮/超市","加拿大經典，約CAD 12起"],
+["冰酒","酒專","BC省冰酒，酒類額度1公升"],
+["煙燻鮭魚真空包","格蘭維爾島","水產加工品先查台灣檢疫規定"],
+["原住民圖騰小物","煤氣鎮","圖騰柱模型與版畫"],
+["Roots 服飾","CF Pacific Centre","加拿大國民品牌"],
+["Tim Hortons 咖啡豆","Tim Hortons","國民咖啡，楓糖口味限定"],
+["藍莓乾/蔓越莓乾","超市","BC省莓果乾"],
+["史丹利公園明信片","史丹利公園","圖騰柱與海堤風景"],
+["Canucks 冰球周邊","市區禮品店","溫哥華冰球隊周邊"],
+["BC省葡萄酒","酒專","酒類免稅額度1公升"]]},
+{city:"峴港",keys:["峴港","da nang","danang"],places:["韓市場","Big C/樂天超市","會安古鎮","機場免稅店"],items:[
+["越南咖啡豆＋滴漏壺","韓市場","滴漏咖啡組，約₫150,000"],
+["鹽焗腰果","韓市場","越南腰果便宜大包，密封包裝"],
+["芒果乾/波羅蜜乾","韓市場","熱帶果乾，挑無添加糖"],
+["椰子糖","韓市場","檳椥椰子糖經典口味"],
+["會安燈籠","會安古鎮","可摺疊帶回，手工絲綢燈籠"],
+["奧黛造型小物/絲巾","會安古鎮","越南傳統服飾元素"],
+["越南魚露","超市","液體托運，密封防漏"],
+["米紙/春捲皮","超市","回家做越式春捲"],
+["沉香線香","韓市場","越南沉香，香氣沉穩"],
+["龍橋紀念品","市區禮品店","峴港地標龍橋造型"]]},
+{city:"胡志明・越南",keys:["胡志明","ho chi minh","saigon","越南","vietnam"],places:["濱城市場","高島屋","Big C/樂天超市","中央郵局","機場免稅店"],items:[
+["中原傳奇G7咖啡","超市","越南即溶咖啡代表，約₫100,000"],
+["鹽焗腰果","濱城市場","大包便宜，密封包裝"],
+["芒果乾/榴槤乾","濱城市場","熱帶果乾，榴槤氣味密封"],
+["檳椥椰子糖","濱城市場","經典椰子糖"],
+["Marou 越南巧克力","高島屋/專賣店","越南精品巧克力品牌"],
+["漆器/竹編包","濱城市場","手工藝品，殺價後再買"],
+["米紙/河粉乾麵","超市","回家煮越南河粉"],
+["魚露/辣椒醬","超市","液體托運防漏"],
+["中央郵局明信片","中央郵局","法式建築，寄張明信片回家"],
+["奧黛/絲巾","濱城市場","越南傳統服飾"]]},
+{city:"曼谷・泰國",keys:["曼谷","bangkok","泰國","thailand"],places:["Big C","7-Eleven","恰圖恰市集","ICONSIAM SookSiam","CentralWorld","唐人街"],items:[
+["ChaTraMue 手標泰式茶","Big C","約THB 80-150，泰奶自己泡"],
+["Doi Kham 皇家芒果乾","Big C","皇家計畫產品，品質穩定"],
+["Bento 超味魷魚片","7-Eleven","辣味最受歡迎；肉乾肉鬆不可帶回台灣"],
+["Pocky 香蕉巧克力棒","7-Eleven","泰國限定口味"],
+["椰子捲心酥","Big C","椰香濃郁，送禮大包"],
+["羅望子糖","Big C","酸甜泰式糖果"],
+["榴槤乾","Big C","氣味重，密封包裝再放行李"],
+["是拉差辣醬","Big C","泰國發源辣醬，托運防漏"],
+["Karmakamet 香氛","CentralWorld","泰國香氛品牌，蠟燭香包"],
+["大象褲","恰圖恰市集","約THB 100-200，記得殺價"],
+["NaRaYa 包","ICONSIAM SookSiam","泰國國民包品牌"],
+["五塔標行軍散","Big C","藥局區，25g約THB 28-38"]]},
+{city:"台北・台灣",keys:["台北","taipei","台灣","taiwan"],places:["迪化街","永康街","九份老街","誠品/文創市集","機場免稅店"],items:[
+["鳳梨酥","佳德/微熱山丘","台灣伴手禮第一名"],
+["太陽餅","台中名店","奶香酥餅，易碎小心包裝"],
+["牛軋糖","迪化街","花生與蔓越莓口味"],
+["高山茶","迪化街茶行","阿里山、梨山烏龍茶"],
+["珍珠奶茶造型小物","文創市集","台灣之光造型紀念品"],
+["台北101紀念品","台北101","地標模型與明信片"],
+["茄芷袋","迪化街","台灣LV，復古購物袋"],
+["原住民手工藝","文創市集","編織與木雕作品"],
+["烏魚子","迪化街","年節珍品，確認保存與攜帶規定"],
+["九份芋圓","九份老街","現吃最美味，保存期限短"]]},
+{city:"香港",keys:["香港","hong kong"],places:["尖沙咀","中環/上環","旺角","大澳","機場免稅店"],items:[
+["珍妮曲奇聰明小熊餅乾","尖沙咀","常排隊，奶油香濃"],
+["奇華老婆餅/蛋卷","奇華餅家","香港老牌餅家"],
+["檸檬王甘草檸檬","上環","涼果老店，喉嚨救星"],
+["李錦記醬料","超市","蠔油與醬料，托運防漏"],
+["港式奶茶茶包","超市","回家沖港式奶茶"],
+["涼茶包","藥材店","香港涼茶文化"],
+["大澳蝦醬","大澳","氣味濃烈，密封托運"],
+["天星小輪/電車模型","尖沙咀","香港交通工具模型"],
+["香港迪士尼限定周邊","迪士尼樂園","園區限定商品"],
+["美心月餅","美心餅店","季節限定，蛋黃產品先查檢疫"]]},
+{city:"新加坡",keys:["新加坡","singapore"],places:["烏節路","牛車水","FairPrice超市","濱海灣","樟宜機場免稅店"],items:[
+["TWG 茶","烏節路/機場","新加坡精品茶品牌"],
+["Bacha Coffee","烏節路/機場","摩洛哥風咖啡，包裝華麗"],
+["Irvins 鹹蛋魚皮","超市/機場","新加坡爆紅零食"],
+["肉骨茶香料包","超市","香料包可帶，肉類本身不可"],
+["海南雞飯醬料包","超市","回家煮海南雞飯"],
+["亞坤咖椰醬","亞坤","椰子蛋醬，玻璃罐防撞"],
+["魚尾獅巧克力/小物","牛車水","新加坡地標紀念品"],
+["斑蘭蛋糕","機場","賞味期限短，最後一天買"],
+["虎標萬金油","藥局","新加坡老牌藥油"],
+["新加坡限定星巴克杯","星巴克","城市杯收藏款"]]},
+{city:"吉隆坡・馬來西亞",keys:["吉隆坡","kuala lumpur","馬來西亞","malaysia"],places:["中央藝術坊","茨廠街","Pavilion柏威年","超市","機場免稅店"],items:[
+["白咖啡","超市","舊街場/益昌，馬來西亞代表"],
+["肉骨茶香料包","超市","香料包可帶，肉類不可"],
+["榴槤乾/榴槤巧克力","茨廠街","密封包裝，氣味注意"],
+["椰糖（Gula Melaka）","中央藝術坊","馬六甲椰糖，煮甜湯用"],
+["皇家雪蘭莪錫器","Pavilion柏威年","馬來西亞錫器工藝"],
+["蠟染布/巴迪衫","中央藝術坊","傳統蠟染服飾"],
+["雙子星塔模型","市區禮品店","吉隆坡地標"],
+["馬來西亞限定美祿","超市","大包美祿粉"],
+["胡椒與香料","茨廠街","砂勞越胡椒有名"],
+["燕窩","藥材店","動物產品先查台灣檢疫規定"]]},
+{city:"雪梨・澳洲",keys:["雪梨","sydney","澳洲","australia"],places:["達令港","岩石區市集","QVB百貨","Woolworths/Coles超市","機場免稅店"],items:[
+["Tim Tam 巧克力餅乾","超市","澳洲國民餅乾，約AUD 4"],
+["Vegemite","超市","挑戰味覺的國民抹醬"],
+["麥盧卡蜂蜜","藥局/免稅店","蜂蜜攜帶規定先查清"],
+["綿羊油護手霜","藥局","澳洲保養經典"],
+["袋鼠/無尾熊造型小物","岩石區市集","真皮毛製品先查檢疫"],
+["澳洲葡萄酒","酒專","酒類免稅額度1公升"],
+["夏威夷果","超市","澳洲產堅果"],
+["歌劇院模型/明信片","歌劇院禮品店","雪梨地標紀念品"],
+["UGG 雪靴","市區專賣店","澳洲羊毛靴"],
+["Lucas Papaw 木瓜霜","藥局","萬用木瓜霜，約AUD 6"]]},
+{city:"巴黎・法國",keys:["巴黎","paris","法國","france"],places:["老佛爺百貨","蒙馬特","Monoprix超市","塞納河書攤","機場免稅店"],items:[
+["馬卡龍","Ladurée/Pierre Hermé","保存期限短，最後一天買"],
+["法國巧克力","專賣店","Patrick Roger等名店"],
+["法國香水","機場免稅店","免稅價差大，液體托運"],
+["鹽之花奶油餅乾","Monoprix超市","布列塔尼奶油餅乾"],
+["法國葡萄酒","酒專","酒類免稅額度1公升"],
+["埃菲爾鐵塔模型","蒙馬特/市區","巴黎地標，大小款都有"],
+["博物館周邊","羅浮宮/奧賽","藝術周邊與畫冊"],
+["法式絲巾","老佛爺百貨","送禮體面輕巧"],
+["Maille 芥末醬","Monoprix超市","法國百年芥末品牌"],
+["法國藥妝","藥局","藥妝退稅記得辦"]]},
+{city:"倫敦・英國",keys:["倫敦","london","英國","england","britain","united kingdom"],places:["牛津街","柯芬園","哈洛德百貨","M&S超市","機場免稅店"],items:[
+["英式紅茶","Fortnum & Mason","百年茶行，禮盒精美"],
+["蘇格蘭奶油酥餅","M&S超市","shortbread經典奶油香"],
+["M&S 零食","M&S超市","Percy Pig軟糖最受歡迎"],
+["哈洛德購物袋/小熊","哈洛德百貨","倫敦經典紀念品"],
+["倫敦地鐵周邊","柯芬園","Mind the Gap經典設計"],
+["大笨鐘/電話亭模型","市區禮品店","倫敦地標小物"],
+["蘇格蘭威士忌","機場免稅店","酒類免稅額度1公升"],
+["果醬/檸檬凝乳","超市","英式下午茶必備"],
+["Boots 藥妝","Boots","英國國民藥妝店"],
+["大英博物館周邊","大英博物館","羅塞塔石碑周邊"]]},
+{city:"紐約・美國",keys:["紐約","new york","nyc","美國","america"],places:["時代廣場","第五大道","布魯克林","Trader Joe's","機場免稅店"],items:[
+["Trader Joe's 零食/購物袋","Trader Joe's","帆布袋與限定零食"],
+["自由女神像小物","時代廣場","紐約地標紀念品"],
+["I Love NY 紀念品","時代廣場","經典T恤與磁鐵"],
+["百老匯音樂劇周邊","劇院區","節目冊與周邊商品"],
+["紐約限定星巴克杯","星巴克","城市杯收藏款"],
+["貝果脆片","超市","紐約貝果風味零食"],
+["美國巧克力/糖果","超市","大包裝分享裝"],
+["MoMA/MET 博物館周邊","博物館商店","設計感文具與海報"],
+["洋基隊棒球帽","第五大道","紐約洋基經典帽"],
+["紐約起司蛋糕","名店","冷藏保存短，現吃最美味"]]}
+];
+/* 依旅程目的地找對應的紀念品推薦（找不到回傳 null） */
+function souvIdeasFor(t){
+  if(!t)return null;
+  const hay=((t.dest||"")+" "+(t.name||"")).toLowerCase();
+  return SOUVENIR_IDEAS.find(e=>e.keys.some(k=>hay.includes(k)))||null;
+}
+const souvNorm=s=>String(s||"").toLowerCase().replace(/[\s・·\-—_\/\\()（）\[\]【】'"’‘]/g,"");
+/* 推薦品是否已在清單中（名稱互相包含即視為已加入，避免重複） */
+function souvIdeaAdded(t,idea){
+  const target=souvNorm(idea[0]);
+  return t.souvenirs.some(s=>{const cur=souvNorm(s.name);
+    return cur&&(cur.includes(target)||(cur.length>=2&&target.includes(cur)));});
+}
+/* 紀念品推薦區塊：只列尚未加入的推薦品 */
+function souvIdeasHtml(t){
+  const entry=souvIdeasFor(t);if(!entry)return "";
+  const pending=entry.items.map((idea,idx)=>({idea,idx})).filter(x=>!souvIdeaAdded(t,x.idea));
+  if(!pending.length)return "";
+  return `<div class="group-title">✦ ${esc(entry.city)}特有紀念品推薦</div><div class="card">`+
+    pending.map(({idea,idx})=>`<div class="rec"><div class="grow"><b>${esc(idea[0])}</b><span class="badge">${esc(idea[1])}</span>
+      <div class="muted">${esc(idea[2])}</div></div>
+      <button class="small primary" onclick="addSouvIdea(${idx})">＋ 加入</button></div>`).join("")+`</div>`;
+}
+/* 一鍵把推薦品加入清單（場所若與既有分組相符就併入該分組） */
+function addSouvIdea(idx){
+  const t=trip(),entry=souvIdeasFor(t);if(!t||!entry)return;
+  const idea=entry.items[idx];if(!idea||souvIdeaAdded(t,idea)){render();return;}
+  const base=idea[1];
+  const existingPlace=[...new Set(t.souvenirs.map(s=>s.place))]
+    .find(p=>p.startsWith(base)||base.startsWith(p.replace(/（.*）$/,"")));
+  t.souvenirs.push({id:uid(),name:idea[0],place:existingPlace||base||"其他",note:idea[2]||"",bought:false});
+  save();render();
+}
+/* 新增紀念品表單的快速填入 */
+function fillSouvPlace(i){
+  const entry=souvIdeasFor(trip());
+  if(entry&&entry.places[i])document.getElementById("f_place").value=entry.places[i];
+}
+function fillSouvIdea(i){
+  const entry=souvIdeasFor(trip());if(!entry||!entry.items[i])return;
+  document.getElementById("f_name").value=entry.items[i][0];
+  document.getElementById("f_place").value=entry.items[i][1];
+}
 
 /* ---------- 曼谷範例資料 ---------- */
 function seedData(){
@@ -487,12 +764,13 @@ function souvHtml(t){
     <div class="glass"><div class="kicker">紀念品清單</div><div class="big">買好買滿，別漏掉</div></div></div>`;
   h+=t.warn?`<div class="warn">${esc(t.warn)}</div>`:"";
   h+=`<div class="card"><b>購買進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div></div>`;
+  h+=souvIdeasHtml(t);
   const groups={};
   t.souvenirs.forEach(s=>{(groups[s.place]=groups[s.place]||[]).push(s);});
   for(const g of Object.keys(groups)){
     h+=`<div class="group-title">${esc(g)}</div><div class="card">`+groups[g].map(s=>`
       <div class="souv"><input type="checkbox" ${s.bought?"checked":""} onchange="toggleSouv('${s.id}')">
-      <span class="grow ${s.bought?"done":""}">${esc(s.name)}</span>
+      <span class="grow ${s.bought?"done":""}">${esc(s.name)}${s.note?`<span class="souv-note">${esc(s.note)}</span>`:""}</span>
       <button class="icon" aria-label="刪除" onclick="delSouv('${s.id}')">✕</button></div>`).join("")+`</div>`;
   }
   if(!total)h+=`<div class="empty">還沒有紀念品清單</div>`;
@@ -562,7 +840,7 @@ function editTrip(id){
   const t=id?state.trips.find(x=>x.id===id):{name:"",dest:"",start:new Date().toISOString().slice(0,10),end:new Date().toISOString().slice(0,10)};
   openModal(`<h2>${id?"編輯":"新增"}旅程</h2>
    <label>旅程名稱</label><input id="f_name" value="${esc(t.name)}" placeholder="例：東京五日遊">
-   <label>目的地（填城市名會自動推薦景點：曼谷/台北/東京/大阪/首爾/香港/新加坡）</label><input id="f_dest" value="${esc(t.dest)}">
+   <label>目的地（填城市或國家名會自動推薦景點與特有紀念品，如：曼谷/東京/大阪/首爾/香港/新加坡/加拿大）</label><input id="f_dest" value="${esc(t.dest)}">
    <div class="grid2"><div><label>開始日期</label><input id="f_start" type="date" value="${t.start}"></div>
    <div><label>結束日期</label><input id="f_end" type="date" value="${t.end}"></div></div>
    <div class="actions"><button onclick="closeModal()">取消</button>
@@ -625,9 +903,19 @@ function addSpot(name,area){
   save();render();
 }
 function addSouv(){
+  const t=trip(),entry=souvIdeasFor(t);
+  let chips="";
+  if(entry){
+    const pending=entry.items.map((idea,idx)=>({idea,idx})).filter(x=>!souvIdeaAdded(t,x.idea));
+    chips=`<div class="chip-label">✦ ${esc(entry.city)}常見購買場所（點一下填入）</div>
+     <div class="chip-row">${entry.places.map((p,i)=>`<button type="button" class="chip" onclick="fillSouvPlace(${i})">${esc(p)}</button>`).join("")}</div>`+
+     (pending.length?`<div class="chip-label">✦ ${esc(entry.city)}特有紀念品（點一下帶入名稱與場所）</div>
+     <div class="chip-row">${pending.map(({idea,idx})=>`<button type="button" class="chip" onclick="fillSouvIdea(${idx})">${esc(idea[0])}</button>`).join("")}</div>`:"");
+  }
   openModal(`<h2>新增紀念品</h2>
    <label>名稱</label><input id="f_name" placeholder="例：芒果乾">
    <label>購買場所（分組）</label><input id="f_place" placeholder="例：Big C">
+   ${chips}
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveSouv()">新增</button></div>`);
 }
