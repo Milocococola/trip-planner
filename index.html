@@ -130,6 +130,16 @@ textarea{min-height:68px}
 .member-card{margin:0;padding:14px 16px}
 .member-card .name{font-weight:900;font-size:16px}
 .member-card .amt{font-size:19px;font-weight:900;margin-top:2px}
+.photo-box{border:1.5px dashed var(--line);border-radius:16px;padding:12px;margin:12px 0 2px;background:color-mix(in srgb,var(--soft) 45%,var(--card))}
+.photo-btn{width:100%;min-height:48px;background:var(--card);border:1.5px solid var(--teal);color:var(--teal-dark);font-weight:900;font-size:15px}
+@media(prefers-color-scheme:dark){.photo-btn{color:var(--teal)}}
+.photo-preview{display:none;margin-top:10px}
+.photo-preview img{width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:var(--soft);display:block}
+.ocr-status{font-size:13px;color:var(--muted);font-weight:700;margin-top:8px;min-height:20px}
+.ocr-status.warn-text{color:var(--coral)}
+.photo-note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+.ocr-original{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5;word-break:break-word}
+.thumb{width:56px;height:56px;object-fit:cover;border-radius:12px;flex:none;border:1px solid var(--line);display:block}
 @media(max-width:420px){.hero{height:224px}.trip-hero{height:232px}.glass .big{font-size:26px}.member-grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -770,6 +780,7 @@ function souvHtml(t){
   for(const g of Object.keys(groups)){
     h+=`<div class="group-title">${esc(g)}</div><div class="card">`+groups[g].map(s=>`
       <div class="souv"><input type="checkbox" ${s.bought?"checked":""} onchange="toggleSouv('${s.id}')">
+      ${photoThumb(s.photo)}
       <span class="grow ${s.bought?"done":""}">${esc(s.name)}${s.note?`<span class="souv-note">${esc(s.note)}</span>`:""}</span>
       <button class="icon" aria-label="刪除" onclick="delSouv('${s.id}')">✕</button></div>`).join("")+`</div>`;
   }
@@ -814,14 +825,343 @@ function splitHtml(t){
   h+=`<div class="group-title">支出明細</div>`;
   if(!t.expenses.length)h+=`<div class="empty">還沒有支出，點右下角新增</div>`;
   h+=t.expenses.slice().reverse().map(e=>`
-   <div class="card"><div class="row"><div class="grow">
+   <div class="card"><div class="row">${photoThumb(e.photo)}<div class="grow">
      <div class="title" style="font-size:16px">${esc(e.title)}</div>
+     ${e.note?`<div class="muted">${esc(e.note)}</div>`:""}
      <div class="muted">${esc(name(e.payer))} 付・分給 ${e.sharers.map(name).map(esc).join("、")}</div></div>
      <div style="text-align:right"><b>${e.currency==="FX"?esc(t.fxName)+" ":"NT$"}${(+e.amount).toLocaleString()}</b>
      ${e.currency==="FX"?`<div class="muted">≈ NT$${Math.round(toTWD(e)).toLocaleString()}</div>`:""}</div>
      <button class="icon" aria-label="刪除" onclick="delExpense('${e.id}')">✕</button></div></div>`).join("");
   return h;
 }
+
+/* ---------- 照片上傳 + OCR 辨識 ----------
+   照片壓縮後經同步端點存到 Google Drive，同步 JSON 只存 Drive URL，
+   絕不存 base64（Sheet A1 有 5 萬字元上限）。OCR 在瀏覽器端跑 Tesseract.js，
+   依旅程目的地選語言，語言包第一次用才下載；外文品名只把辨識出的
+   文字送去翻成繁體中文（不送照片）：優先經同步後端用 Gemini AI 翻譯，
+   後端未設定金鑰或 AI 失敗時改用 MyMemory 免費翻譯。辨識/翻譯失敗就讓
+   使用者手動填，不卡流程。 */
+let pendingPhoto={souv:null,expense:null};
+function photoFieldHtml(kind,label){
+  return `<div class="photo-box">
+   <button type="button" class="photo-btn" onclick="document.getElementById('photo_${kind}').click()">📷 ${label}</button>
+   <input type="file" id="photo_${kind}" accept="image/*" style="display:none" onchange="onPhotoPicked('${kind}',this)">
+   <div class="photo-preview" id="photoPrev_${kind}"><img alt="照片預覽"></div>
+   <div class="ocr-status" id="photoStatus_${kind}"></div>
+   <div class="ocr-original" id="photoOriginal_${kind}"></div>
+   <div class="photo-note">外文會自動翻成中文：優先 AI 翻譯，未設定或失敗時用免費翻譯（只送品名文字，不送照片）</div></div>`;
+}
+function photoStatus(kind,msg,warn){
+  const el=document.getElementById("photoStatus_"+kind);
+  if(el){el.textContent=msg;el.className="ocr-status"+(warn?" warn-text":"");}
+}
+function photoOriginal(kind,original,provider){
+  const el=document.getElementById("photoOriginal_"+kind);
+  if(el)el.textContent=original?("原文："+original+(provider?"（"+provider+"）":"")):"";
+}
+function photoThumb(url){
+  return (url&&/^https:\/\//.test(url))?
+    `<a href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img class="thumb" src="${esc(url)}" alt="照片" loading="lazy"></a>`:"";
+}
+async function compressImage(file){
+  let bmp=null;
+  try{bmp=await createImageBitmap(file,{imageOrientation:"from-image"});}
+  catch(e){try{bmp=await createImageBitmap(file);}catch(e2){}}
+  if(!bmp){
+    bmp=await new Promise((res,rej)=>{
+      const img=new Image(),u=URL.createObjectURL(file);
+      img.onload=()=>{URL.revokeObjectURL(u);res(img);};
+      img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("decode"));};
+      img.src=u;
+    });
+  }
+  const w=bmp.naturalWidth||bmp.width,h=bmp.naturalHeight||bmp.height;
+  const scale=Math.min(1,800/w);
+  const c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));
+  c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+  if(bmp.close)bmp.close();
+  return c.toDataURL("image/jpeg",0.7);
+}
+async function uploadPhoto(dataUrl){
+  if(!syncUrl||!accessKey)throw new Error("no-sync");
+  const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({key:accessKey,action:"uploadPhoto",
+      name:"trip-"+new Date().toISOString().replace(/[:.]/g,"-")+".jpg",
+      mime:"image/jpeg",data:dataUrl.split(",")[1]||""})});
+  if(!r.ok)throw new Error(r.status);
+  const res=await r.json();
+  if(!res||res.ok!==true||!res.url)throw new Error(res&&res.error||"upload");
+  return res.url;
+}
+let tesseractPromise=null;
+function loadTesseract(){
+  if(window.Tesseract)return Promise.resolve(window.Tesseract);
+  if(!tesseractPromise){
+    tesseractPromise=new Promise((res,rej)=>{
+      const sc=document.createElement("script");
+      sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      sc.onload=()=>window.Tesseract?res(window.Tesseract):rej(new Error("ocr-load"));
+      sc.onerror=()=>{tesseractPromise=null;rej(new Error("ocr-load"));};
+      document.head.appendChild(sc);
+    });
+  }
+  return tesseractPromise;
+}
+/* 依目前旅程目的地決定 OCR 語言與翻譯來源語言。
+   translateFrom 為 null 代表中文目的地，不呼叫翻譯。 */
+function ocrLangForTrip(t){
+  const hay=(((t&&t.dest)||"")+" "+((t&&t.name)||"")).toLowerCase();
+  const rules=[
+    [/泰國|曼谷|清邁|普吉|芭達雅|thailand|bangkok|chiang\s*mai|phuket|pattaya/,
+      {ocr:"tha+eng",translateFrom:"th",label:"泰文"}],
+    [/日本|東京|大阪|京都|沖繩|北海道|名古屋|福岡|japan|tokyo|osaka|kyoto|okinawa|hokkaido|nagoya|fukuoka/,
+      {ocr:"jpn+eng",translateFrom:"ja",label:"日文"}],
+    [/韓國|首爾|釜山|濟州|korea|seoul|busan|jeju/,
+      {ocr:"kor+eng",translateFrom:"ko",label:"韓文"}],
+    [/越南|胡志明|峴港|河內|vietnam|ho\s*chi\s*minh|da\s*nang|hanoi/,
+      {ocr:"vie+eng",translateFrom:"vi",label:"越南文"}],
+    [/法國|巴黎|france|paris/,
+      {ocr:"fra+eng",translateFrom:"fr",label:"法文"}],
+    [/德國|柏林|慕尼黑|germany|berlin|munich/,
+      {ocr:"deu+eng",translateFrom:"de",label:"德文"}],
+    [/西班牙|馬德里|巴塞隆納|spain|madrid|barcelona/,
+      {ocr:"spa+eng",translateFrom:"es",label:"西班牙文"}],
+    [/義大利|羅馬|米蘭|威尼斯|italy|rome|milan|venice/,
+      {ocr:"ita+eng",translateFrom:"it",label:"義大利文"}],
+    [/台灣|臺灣|台北|臺北|高雄|台中|臺中|台南|臺南|香港|taiwan|taipei|hong\s*kong/,
+      {ocr:"chi_tra+eng",translateFrom:null,label:"繁體中文"}],
+    [/中國|北京|上海|廣州|深圳|成都|china|beijing|shanghai/,
+      {ocr:"chi_sim+eng",translateFrom:null,label:"簡體中文"}]
+  ];
+  for(const [re,info] of rules)if(re.test(hay))return info;
+  return {ocr:"eng+chi_tra",translateFrom:"en",label:"英文"};
+}
+/* 文字是否以外文為主（中文不是主要成分） */
+function isMostlyForeign(text){
+  const s=String(text||"");
+  const han=(s.match(/[\u3400-\u9fff]/g)||[]).length;
+  const foreign=(s.match(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/g)||[]).length;
+  return foreign>0&&foreign>han;
+}
+/* AI 翻譯：只把品名文字送到同步後端，由後端用 Gemini 翻譯。
+   Gemini 金鑰只存在後端指令碼屬性，前端不接觸金鑰，也不送照片。 */
+async function translateWithAi(text){
+  const q=String(text||"").trim().slice(0,200);
+  if(!q)throw new Error("translate-input");
+  if(!syncUrl||!accessKey)throw new Error("no_ai_key");
+  const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({key:accessKey,action:"translate",text:q})});
+  if(!r.ok)throw new Error("ai-translate-"+r.status);
+  const res=await r.json();
+  if(!res||res.ok!==true||!String(res.text||"").trim())
+    throw new Error((res&&res.error)||"ai-translate-result");
+  return String(res.text).trim();
+}
+/* 免費翻譯備援：只送辨識出的品名文字到 MyMemory，不送照片 */
+async function translateFreeToZhTw(text,sourceLang){
+  const q=String(text||"").trim().slice(0,200);
+  if(!q||!sourceLang)throw new Error("translate-input");
+  const url="https://api.mymemory.translated.net/get?q="+encodeURIComponent(q)+
+    "&langpair="+sourceLang+"|zh-TW";
+  const r=await fetch(url);
+  if(!r.ok)throw new Error("translate-"+r.status);
+  const data=await r.json();
+  const translated=data&&data.responseData&&data.responseData.translatedText;
+  const status=data&&data.responseStatus;
+  if(!translated||(status&&String(status)!=="200"))throw new Error("translate-result");
+  return String(translated).trim();
+}
+/* 翻譯品名：先 AI，後端未設定金鑰（no_ai_key）或 AI 任何失敗時用免費翻譯 */
+async function translateToZhTw(text,sourceLang){
+  try{
+    return {text:await translateWithAi(text),provider:"AI 翻譯"};
+  }catch(e){
+    return {text:await translateFreeToZhTw(text,sourceLang),provider:"免費翻譯"};
+  }
+}
+/* 外文品名翻成繁中；中文為主或中文目的地直接用原文，不呼叫翻譯。
+   翻譯失敗回原文並標記 failed，讓使用者手改。 */
+async function localizeOcrName(original,langInfo){
+  const name=String(original||"").trim();
+  if(!name||!langInfo||!langInfo.translateFrom||!isMostlyForeign(name))
+    return {text:name,original:name,translated:false,failed:false,provider:""};
+  try{
+    const result=await translateToZhTw(name,langInfo.translateFrom);
+    if(!result.text)throw new Error("translate-empty");
+    return {text:result.text,original:name,translated:result.text!==name,
+      failed:false,provider:result.provider};
+  }catch(e){
+    return {text:name,original:name,translated:false,failed:true,provider:""};
+  }
+}
+async function runOcr(dataUrl,onProgress,langInfo){
+  const info=langInfo||ocrLangForTrip(trip());
+  const T=await loadTesseract();
+  const {data}=await T.recognize(dataUrl,info.ocr,{logger:m=>{
+    if(!m||!onProgress)return;
+    if(m.status==="recognizing text")
+      onProgress(Math.round((m.progress||0)*100));
+    else if(m.status==="loading language traineddata")
+      onProgress(null,"下載"+info.label+"語言包中…（第一次使用才需要）");
+    else if(m.status==="loading tesseract core"||m.status==="initializing tesseract"||m.status==="initializing api")
+      onProgress(null,"載入辨識引擎中…");
+  }});
+  return (data&&data.text)||"";
+}
+/* 取第一行有意義的文字：偏好有中英文、長度適中、數字比例低的行 */
+function firstMeaningfulLine(text){
+  const skip=/^(receipt|invoice|tax invoice|cash receipt|收據|發票|統一發票|明細|tel|phone|電話|www\.|http)/i;
+  const lines=String(text||"").split(/\r?\n/).map(x=>x.trim()).filter(x=>x.length>=2);
+  let best="",bestScore=-1;
+  lines.forEach((line,i)=>{
+    if(skip.test(line))return;
+    const letters=(line.match(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/g)||[]).length;
+    if(letters<2)return;
+    const digits=(line.match(/\d/g)||[]).length;
+    let score=letters-digits*1.5-Math.max(0,line.length-42)*0.5-i*0.6;
+    if(/total|subtotal|gesamt|合計|總計|小計|合계|총계|稅|vat|change|找零|cash|現金|รวม/i.test(line))score-=20;
+    if(score>bestScore){bestScore=score;best=line;}
+  });
+  return best.replace(/\s{2,}/g," ").slice(0,60);
+}
+/* 收據金額解析：優先 TOTAL/合計/總計 行，否則取最大合理金額 */
+function parseReceipt(text){
+  const raw=String(text||"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
+  let currency=null;
+  if(/฿|\bTHB\b|泰銖|บาท/i.test(raw))currency="FX";
+  else if(/NT\$|\bNTD\b|台幣|新台幣/i.test(raw))currency="TWD";
+  const numRe=/(?:฿|NT\$|NTD|THB|\$)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/g;
+  const numsIn=line=>{
+    const out=[];let m;numRe.lastIndex=0;
+    while((m=numRe.exec(line))){
+      const v=parseFloat(m[1].replace(/,/g,""));
+      if(v>0&&v<=10000000)out.push(v);
+    }
+    return out;
+  };
+  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const totalRe=/grand\s*total|total\s*(due|amount)?|amount\s*due|balance\s*due|合計|總計|總額|應付|รวมทั้งสิ้น|ยอดรวม|รวมเงิน/i;
+  const excludeRe=/sub\s*total|小計|vat|tax|稅|change|找零|cash|現金|discount|折扣|tendered|received|收現/i;
+  let amount=null;
+  for(let i=0;i<lines.length;i++){
+    if(totalRe.test(lines[i])&&!excludeRe.test(lines[i])){
+      let ns=numsIn(lines[i]);
+      if(!ns.length&&lines[i+1])ns=numsIn(lines[i+1]); // 金額在下一行
+      if(ns.length)amount=Math.max(...ns);
+    }
+  }
+  if(amount===null){
+    const cands=[];
+    lines.forEach(line=>{
+      if(excludeRe.test(line))return;
+      if(/\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}:\d{2}/.test(line))return; // 日期時間
+      if(/(tel|phone|電話)/i.test(line))return;
+      numsIn(line).forEach(v=>{
+        if(v>=2020&&v<=2035&&Number.isInteger(v))return; // 年份
+        cands.push(v);
+      });
+    });
+    if(cands.length)amount=Math.max(...cands);
+  }
+  return {amount,currency,title:firstMeaningfulLine(raw)};
+}
+async function onPhotoPicked(kind,input){
+  const file=input.files&&input.files[0];
+  input.value="";
+  if(!file)return;
+  const pend={dataUrl:"",url:"",uploadPromise:null,uploadError:false,originalName:""};
+  pendingPhoto[kind]=pend;
+  photoOriginal(kind,"");
+  photoStatus(kind,"處理照片中…");
+  try{pend.dataUrl=await compressImage(file);}
+  catch(e){photoStatus(kind,"這張照片讀不了，請換一張或手動填寫",true);pendingPhoto[kind]=null;return;}
+  const prev=document.getElementById("photoPrev_"+kind);
+  if(prev){prev.style.display="block";prev.querySelector("img").src=pend.dataUrl;}
+  /* 上傳與 OCR 並行，互不擋 */
+  pend.uploadPromise=uploadPhoto(pend.dataUrl)
+    .then(url=>{pend.url=url;})
+    .catch(()=>{pend.uploadError=true;});
+  const langInfo=ocrLangForTrip(trip());
+  photoStatus(kind,"辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包，稍等一下）");
+  try{
+    const text=await runOcr(pend.dataUrl,(p,msg)=>
+      photoStatus(kind,msg||("辨識文字中… "+p+"%")),langInfo);
+    if(pendingPhoto[kind]!==pend)return; // 已換照片/關表單
+    if(kind==="souv"){
+      const original=firstMeaningfulLine(text);
+      if(!original){
+        photoStatus(kind,"沒辨識到文字，請手動填品名",true);
+      }else if(val("f_name")){
+        photoStatus(kind,"已辨識文字；品名已有內容，未覆蓋");
+      }else{
+        if(langInfo.translateFrom&&isMostlyForeign(original))
+          photoStatus(kind,"辨識完成，翻譯成中文中…");
+        const localized=await localizeOcrName(original,langInfo);
+        if(pendingPhoto[kind]!==pend)return;
+        document.getElementById("f_name").value=localized.text;
+        if(localized.provider){
+          pend.originalName=localized.original;
+          photoOriginal(kind,localized.original,localized.provider);
+          photoStatus(kind,localized.translated?
+            "已用"+localized.provider+"並帶入品名，可再修改":
+            "已帶入品名（"+localized.provider+"），可再修改");
+        }else if(localized.failed){
+          photoStatus(kind,"翻譯失敗，已帶入原文，可手改",true);
+        }else{
+          photoStatus(kind,"已帶入品名，可再修改");
+        }
+      }
+    }else{
+      const r=parseReceipt(text);
+      /* 金額先帶入，不等翻譯；數字解析不受語言影響 */
+      if(r.amount!==null)document.getElementById("f_amount").value=r.amount;
+      if(r.currency)document.getElementById("f_currency").value=r.currency;
+      let titleMsg="";
+      if(r.title&&!val("f_title")){
+        if(langInfo.translateFrom&&isMostlyForeign(r.title))
+          photoStatus(kind,"辨識完成，翻譯品項成中文中…");
+        const localized=await localizeOcrName(r.title,langInfo);
+        if(pendingPhoto[kind]!==pend)return;
+        document.getElementById("f_title").value=localized.text;
+        if(localized.provider){
+          pend.originalName=localized.original;
+          photoOriginal(kind,localized.original,localized.provider);
+          titleMsg=localized.translated?
+            "品項已用"+localized.provider+"成中文":
+            "品項已帶入（"+localized.provider+"）";
+        }else if(localized.failed){
+          titleMsg="翻譯失敗，品項已帶入原文，可手改";
+        }
+      }
+      if(r.amount!==null)
+        photoStatus(kind,(titleMsg?titleMsg+"；":"")+"已帶入金額與品項，請確認",!!titleMsg&&titleMsg.includes("失敗"));
+      else
+        photoStatus(kind,(titleMsg?titleMsg+"；":"")+"沒抓到金額，請手動填寫",true);
+    }
+  }catch(e){
+    if(pendingPhoto[kind]===pend)
+      photoStatus(kind,"辨識失敗，請手動填寫（照片仍會儲存）",true);
+  }
+  pend.uploadPromise.then(()=>{
+    if(pendingPhoto[kind]!==pend)return;
+    if(pend.uploadError)photoStatus(kind,"⚠ 照片上傳失敗，未同步；其他資料照常儲存",true);
+  });
+}
+/* 儲存前等照片上傳完；回傳要存的 photo URL（失敗回空字串並提醒） */
+async function resolvePendingPhoto(kind){
+  const pend=pendingPhoto[kind];
+  if(!pend)return "";
+  if(pend.uploadPromise&&!pend.url&&!pend.uploadError){
+    photoStatus(kind,"照片上傳中…");
+    await pend.uploadPromise;
+  }
+  if(pend.uploadError)alert("照片上傳失敗、未同步，其他資料照常儲存。");
+  pendingPhoto[kind]=null;
+  return pend.url||"";
+}
+
 /* ---------- 操作 ---------- */
 function openTrip(id){view.tripId=id;view.tab="items";view.day=null;render();window.scrollTo(0,0);}
 function fabAction(){
@@ -903,6 +1243,7 @@ function addSpot(name,area){
   save();render();
 }
 function addSouv(){
+  pendingPhoto.souv=null;
   const t=trip(),entry=souvIdeasFor(t);
   let chips="";
   if(entry){
@@ -913,15 +1254,21 @@ function addSouv(){
      <div class="chip-row">${pending.map(({idea,idx})=>`<button type="button" class="chip" onclick="fillSouvIdea(${idx})">${esc(idea[0])}</button>`).join("")}</div>`:"");
   }
   openModal(`<h2>新增紀念品</h2>
+   ${photoFieldHtml("souv","拍照/上傳照片辨識品名")}
    <label>名稱</label><input id="f_name" placeholder="例：芒果乾">
    <label>購買場所（分組）</label><input id="f_place" placeholder="例：Big C">
    ${chips}
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveSouv()">新增</button></div>`);
 }
-function saveSouv(){
+async function saveSouv(){
   if(!val("f_name")){alert("請填名稱");return;}
-  trip().souvenirs.push({id:uid(),name:val("f_name"),place:val("f_place")||"其他",bought:false});
+  const item={id:uid(),name:val("f_name"),place:val("f_place")||"其他",bought:false};
+  const originalName=pendingPhoto.souv&&pendingPhoto.souv.originalName;
+  if(originalName)item.note="原文："+originalName;
+  const photo=await resolvePendingPhoto("souv");
+  if(photo)item.photo=photo;
+  trip().souvenirs.push(item);
   closeModal();save();render();
 }
 function toggleSouv(id){const s=trip().souvenirs.find(x=>x.id===id);s.bought=!s.bought;save();render();}
@@ -952,8 +1299,10 @@ function editFx(){
 }
 function saveFx(){const t=trip();t.fxName=val("f_fxname")||"外幣";t.fxRate=parseFloat(val("f_fxrate"))||1;closeModal();save();render();}
 function addExpense(){
+  pendingPhoto.expense=null;
   const t=trip();
   openModal(`<h2>新增支出</h2>
+   ${photoFieldHtml("expense","拍照/上傳收據辨識金額")}
    <label>項目</label><input id="f_title" placeholder="例：晚餐">
    <div class="grid2"><div><label>金額</label><input id="f_amount" type="number" inputmode="decimal" placeholder="0"></div>
    <div><label>幣別</label><select id="f_currency"><option value="FX">${esc(t.fxName)}</option><option value="TWD">台幣</option></select></div></div>
@@ -962,11 +1311,16 @@ function addExpense(){
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveExpense()">新增</button></div>`);
 }
-function saveExpense(){
+async function saveExpense(){
   const amount=parseFloat(val("f_amount"));
   const sharers=[...document.querySelectorAll(".sharer:checked")].map(x=>x.value);
   if(!val("f_title")||!(amount>0)||!sharers.length){alert("請填項目、金額，並至少選一位分攤者");return;}
-  trip().expenses.push({id:uid(),title:val("f_title"),amount,currency:val("f_currency"),payer:val("f_payer"),sharers});
+  const item={id:uid(),title:val("f_title"),amount,currency:val("f_currency"),payer:val("f_payer"),sharers};
+  const originalName=pendingPhoto.expense&&pendingPhoto.expense.originalName;
+  if(originalName)item.note="原文："+originalName;
+  const photo=await resolvePendingPhoto("expense");
+  if(photo)item.photo=photo;
+  trip().expenses.push(item);
   closeModal();save();render();
 }
 function delExpense(id){if(!confirm("刪除這筆支出？"))return;const t=trip();t.expenses=t.expenses.filter(x=>x.id!==id);save();render();}
