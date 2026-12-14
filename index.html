@@ -140,6 +140,16 @@ textarea{min-height:68px}
 .ocr-status.warn-text{color:var(--coral)}
 .photo-note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
 .ocr-original{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5;word-break:break-word}
+.receipt-items{margin-top:14px;border:1px solid var(--line);border-radius:16px;padding:12px;background:color-mix(in srgb,var(--soft) 35%,var(--card))}
+.receipt-items h3{margin:0 0 4px;font-size:15px;font-weight:900}
+.receipt-item-row{display:grid;grid-template-columns:1fr 104px 40px;gap:7px;align-items:center;margin-top:8px}
+.receipt-item-row input{min-width:0}
+.receipt-item-row .del{min-width:40px;min-height:46px;padding:0}
+.receipt-original{grid-column:1/-1;font-size:12px;color:var(--muted);line-height:1.4;word-break:break-word;margin-top:-3px}
+.receipt-original:empty{display:none}
+.receipt-foot{margin-top:12px;font-size:13px;font-weight:700;line-height:1.7}
+.receipt-foot .diff{color:var(--coral)}
+.receipt-add{margin-top:10px;min-height:42px;padding:8px 16px}
 .thumb{width:56px;height:56px;object-fit:cover;border-radius:12px;flex:none;border:1px solid var(--line);display:block}
 @media(max-width:420px){.hero{height:224px}.trip-hero{height:232px}.glass .big{font-size:26px}.member-grid{grid-template-columns:1fr 1fr}}
 </style>
@@ -843,7 +853,7 @@ function splitHtml(t){
    照片不會被當成當地語言），也可手動指定語言；語言包第一次用才下載，
    多語言包第一次下載較久。外文品名只把辨識出的
    文字送去翻成繁體中文（不送照片）：優先經同步後端用 Gemini AI 翻譯，
-   後端未設定金鑰或 AI 失敗時改用 MyMemory 免費翻譯。辨識/翻譯失敗就讓
+   後端未設定金鑰或 AI 失敗時改用 Google 免費翻譯。辨識/翻譯失敗就讓
    使用者手動填，不卡流程。 */
 let pendingPhoto={souv:null,expense:null};
 /* OCR 語言選擇：auto=依目的地多語言一起辨識；其餘為手動指定單一語言（+eng 輔助數字） */
@@ -896,6 +906,14 @@ function clearPhotoResult(kind,keepPreview){
     if(title)title.value="";
     if(amount)amount.value="";
     if(currency)currency.selectedIndex=0; // 回復表單預設幣別
+    /* 多品項清單也洗掉，回到單筆欄位，等新照片重新拆 */
+    const box=document.getElementById("receiptItems");
+    if(box)box.innerHTML="";
+    setSingleExpenseVisible(true);
+    if(pendingPhoto.expense){
+      pendingPhoto.expense.receiptItems=null;
+      pendingPhoto.expense.receiptTotal=null;
+    }
   }
   photoOriginal(kind,"");
   photoStatus(kind,"");
@@ -1029,19 +1047,44 @@ async function translateWithAi(text){
     throw new Error((res&&res.error)||"ai-translate-result");
   return String(res.text).trim();
 }
-/* 免費翻譯備援：只送辨識出的品名文字到 MyMemory，不送照片 */
-async function translateFreeToZhTw(text,sourceLang){
-  const q=String(text||"").trim().slice(0,200);
-  if(!q||!sourceLang)throw new Error("translate-input");
-  const url="https://api.mymemory.translated.net/get?q="+encodeURIComponent(q)+
-    "&langpair="+sourceLang+"|zh-TW";
+/* 清理 OCR 品名再送翻譯：OCR 常夾帶符號/亂碼字元，送去翻譯會整段變亂碼。
+   只保留中英泰日韓文、數字、空格與常見標點，連續空白合併、去掉頭尾標點；
+   清理後太短（幾乎全是符號）就用原文，不讓清理把品名吃掉。 */
+function cleanOcrText(text){
+  const raw=String(text||"").trim();
+  const kept=raw.replace(/[^\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7afA-Za-z\u00c0-\u024f\u1e00-\u1eff0-9\s.,\-/&'()%+:;!?、，。・：；！？「」『』（）【】]/g," ");
+  const cleaned=kept.replace(/\s+/g," ").trim()
+    .replace(/^[\s.,\-/&'%+:;!?、，。・：；！？]+/,"")
+    .replace(/[\s.,\-/&'%+:;!?、，。・：；！？]+$/,"").trim();
+  const meaningful=(cleaned.match(/[\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7afA-Za-z0-9]/g)||[]).length;
+  return meaningful>=2?cleaned:raw;
+}
+/* 翻譯結果是否像亂碼：含替換字元 �，或有意義字元占比太低 */
+function looksGarbled(text){
+  const s=String(text||"").trim();
+  if(!s)return true;
+  if(s.includes("\ufffd"))return true;
+  const meaningful=(s.match(/[\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7afA-Za-z\u00c0-\u024f\u1e00-\u1eff0-9]/g)||[]).length;
+  return meaningful===0||meaningful/s.replace(/\s/g,"").length<0.5;
+}
+/* 免費翻譯：只送清理後的品名文字到 Google 翻譯免費端點，不送照片。
+   sl=auto 由 Google 自動偵測來源語言，不依賴使用者選的 OCR 語言
+   （選錯語言時 MyMemory 會整段翻成亂碼，Google auto 較穩）。
+   結果與原文相同或像亂碼就丟錯，讓呼叫端保留原文並提示。 */
+async function translateFreeToZhTw(text){
+  const q=cleanOcrText(text).slice(0,200);
+  if(!q)throw new Error("translate-input");
+  const url="https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-TW&dt=t&q="+
+    encodeURIComponent(q);
   const r=await fetch(url);
   if(!r.ok)throw new Error("translate-"+r.status);
   const data=await r.json();
-  const translated=data&&data.responseData&&data.responseData.translatedText;
-  const status=data&&data.responseStatus;
-  if(!translated||(status&&String(status)!=="200"))throw new Error("translate-result");
-  return String(translated).trim();
+  const segments=data&&Array.isArray(data[0])?data[0]:null;
+  if(!segments)throw new Error("translate-result");
+  const translated=segments.map(seg=>seg&&seg[0]?String(seg[0]):"").join("").trim();
+  if(!translated||translated===q||looksGarbled(translated))
+    throw new Error("translate-garbled");
+  return translated;
 }
 /* AI 翻譯可能要 1-2 分鐘（手機久等會 Load failed），所以不擋流程：
    先用免費翻譯快速帶入，AI 在背景跑，完成後再自動換上（見 localizeOcrName）。 */
@@ -1070,23 +1113,28 @@ async function testAiTranslate(){
    免費翻譯也失敗時先帶原文，AI 完成仍會換上；兩者都失敗標記 failed。 */
 async function localizeOcrName(original){
   const name=String(original||"").trim();
-  const sourceLang=detectTextLang(name);
+  /* 送翻譯前先清理 OCR 夾帶的符號/亂碼；原文保留供小字對照 */
+  const cleaned=cleanOcrText(name);
+  const sourceLang=detectTextLang(cleaned);
   if(!name||!sourceLang)
     return {text:name,original:name,translated:false,failed:false,provider:"",aiUpdatePromise:null};
-  const aiPromise=translateWithAi(name)
+  const aiPromise=translateWithAi(cleaned)
     .then(text=>({ok:true,text}))
     .catch(e=>({ok:false,error:e}));
-  let freeText="";
-  try{freeText=await translateFreeToZhTw(name,sourceLang);}catch(e){}
+  let freeText="",freeGarbled=false;
+  try{freeText=await translateFreeToZhTw(cleaned);}
+  catch(e){freeGarbled=String(e&&e.message)==="translate-garbled";}
   const initialText=freeText||name;
   const aiUpdatePromise=aiPromise.then(ai=>ai.ok?
     {text:ai.text,provider:"AI 翻譯",aiOk:true}:
-    {text:initialText,provider:(freeText?"免費翻譯，":"")+aiFailReason(ai.error),aiOk:false});
+    {text:initialText,provider:(freeText?"免費翻譯，":
+      freeGarbled?"免費翻譯結果異常，已保留原文，":"")+aiFailReason(ai.error),aiOk:false});
   if(freeText)
     return {text:freeText,original:name,translated:freeText!==name,failed:false,
       provider:"免費翻譯，AI 翻譯中…",aiPending:true,aiUpdatePromise};
   return {text:name,original:name,translated:false,failed:false,
-    provider:"AI 翻譯中…",aiPending:true,aiUpdatePromise};
+    provider:freeGarbled?"免費翻譯結果異常，已保留原文，AI 翻譯中…":"AI 翻譯中…",
+    aiPending:true,aiUpdatePromise};
 }
 /* AI 翻譯背景完成後換上欄位：表單已關/已儲存（pendingPhoto 換掉）、
    換了照片、或使用者已手改欄位（值不再是先帶入的結果）都不覆蓋。 */
@@ -1179,6 +1227,191 @@ function parseReceipt(text){
   }
   return {amount,currency,title:firstMeaningfulLine(raw)};
 }
+/* 收據多品項解析：一張發票通常不只一件商品，逐行拆「品名 + 行尾金額」。
+   排除總額/小計/VAT/稅/現金/找零/折扣/付款/日期/電話/店名地址等非品項行；
+   總額行之後的行（付款、找零等）不再當品項。數量寫法 x2 / 2x / 2 x 單價
+   盡量處理，數量 >1 時在品名後標 ×N，金額用行尾的總價。
+   回傳 {items:[{name,amount}], total, currency}，拆不出來 items 為空陣列，
+   呼叫端就維持原本單筆流程。 */
+function parseReceiptItems(text){
+  const raw=String(text||"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
+  let currency=null;
+  if(/฿|\bTHB\b|泰銖|บาท/i.test(raw))currency="FX";
+  else if(/NT\$|\bNTD\b|台幣|新台幣/i.test(raw))currency="TWD";
+  const totalRe=/grand\s*total|net\s*total|total\s*(due|amount|payable)?\b|amount\s*(due|payable)|balance\s*due|合計|總計|總額|應付|結帳金額|รวมทั้งสิ้น|ยอดรวม|รวมเงิน|รวมสุทธิ|ยอดสุทธิ|รวมทั้งหมด|^\s*รวม\s/i;
+  const notTotalRe=/sub\s*total|小計|total\s*(items?|qty|quantity|pieces?|savings?)|總件數|件數|รวมจำนวน|รวมย่อย|ประหยัด/i;
+  const excludeRe=/sub\s*total|小計|รวมย่อย|vat|tax|稅|ภาษี|change|找零|เงินทอน|cash|現金|เงินสด|discount|折扣|ส่วนลด|tendered|received|收現|rounding|ปัดเศษ|visa|master\s*card|credit\s*card|debit|บัตรเครดิต|ชำระ|จ่ายเงิน|payment|points?|แต้ม|member|สมาชิก|會員|積分|點數/i;
+  const metaRe=/receipt|invoice|tax\s*id|ใบเสร็จ|ใบกำกับภาษี|เลขประจำตัวผู้เสียภาษี|發票|收據|統一編號|統編|單號|序號|tel|phone|โทร|電話|www\.|https?:|@|road|street|avenue|\bsoi\b|ถนน|ซอย|แขวง|เขต|จังหวัด|กรุงเทพ|地址|รายการ|จำนวน|ราคา|品名|數量|單價|金額/i;
+  const amountAtEnd=/(?:฿|NT\$|NTD|THB|\$)?\s*(-?\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|-?\d+(?:\.\d{1,2})?)\s*(?:บาท|฿|元)?\s*(?:\.-)?\s*$/;
+  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const items=[];
+  let total=null,stopped=false;
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i];
+    if(totalRe.test(line)&&!notTotalRe.test(line)&&!/vat|tax|稅|ภาษี/i.test(line)){
+      let m=line.match(amountAtEnd);
+      if(!m&&lines[i+1])m=lines[i+1].match(/^\s*(?:฿|NT\$|NTD|THB|\$)?\s*(-?\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|-?\d+(?:\.\d{1,2})?)\s*(?:บาท|฿|元)?\s*(?:\.-)?\s*$/);
+      if(m){
+        const v=parseFloat(m[1].replace(/,/g,""));
+        if(v>0&&v<=10000000)total=v;
+      }
+      stopped=true; // 總額之後是付款/找零，不再拆品項
+      continue;
+    }
+    if(stopped)continue;
+    if(excludeRe.test(line)||metaRe.test(line))continue;
+    if(/\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}:\d{2}/.test(line))continue; // 日期時間
+    if(/%/.test(line)&&!/service\s*charge|服務費|ค่าบริการ/i.test(line))continue; // 稅率/折扣百分比行（服務費是實付品項，保留）
+    const m=line.match(amountAtEnd);
+    if(!m)continue;
+    const amount=parseFloat(m[1].replace(/,/g,""));
+    if(!(amount>0)||amount>10000000)continue;
+    let name=line.slice(0,line.length-m[0].length).trim()
+      .replace(/^[\s\-–—•·*#:：]+/,"")
+      .replace(/^[\d\-]{5,}\s+/,"") // 條碼/品號開頭
+      .replace(/\s{2,}/g," ").trim();
+    /* 品名尾巴若是跟行尾金額相同的單價欄，拿掉 */
+    const tailNum=name.match(/^(.*?)\s+(?:฿|NT\$|\$)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$/);
+    if(tailNum&&parseFloat(tailNum[2].replace(/,/g,""))===amount&&/[A-Za-z\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/.test(tailNum[1]))
+      name=tailNum[1].trim();
+    /* 數量：2 x 單價 / x2 / 2x 開頭 / 單價+數量欄 / 金額帶小數時尾巴的數量欄 */
+    let qty=null,qm;
+    if((qm=name.match(/^(.*?)\s+(\d{1,2})\s*[x×]\s*[\d,]+(?:\.\d{1,2})?\s*$/i))){name=qm[1].trim();qty=+qm[2];}
+    else if((qm=name.match(/^(.*?)\s+[\d,]+(?:\.\d{1,2})?\s+(\d{1,2})\s*$/))&&m[1].includes(".")){name=qm[1].trim();qty=+qm[2];}
+    else if((qm=name.match(/^(.*?)\s*[x×]\s*(\d{1,2})\s*$/i))){name=qm[1].trim();qty=+qm[2];}
+    else if((qm=name.match(/^(\d{1,2})\s*[x×]\s+(.*)$/i))){qty=+qm[1];name=qm[2].trim();}
+    else if(m[1].includes(".")&&(qm=name.match(/^(.*?)\s+(\d{1,2})\s*$/))&&/[A-Za-z\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/.test(qm[1])){name=qm[1].trim();qty=+qm[2];}
+    name=name.replace(/[\s\-–—•·*#:：,，]+$/,"").trim();
+    const letters=(name.match(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u3400-\u9fff\u0e00-\u0e7f\u3040-\u30ff\uac00-\ud7af]/g)||[]).length;
+    if(letters<2)continue; // 沒品名的數字行（條碼、序號等）
+    if(qty&&qty>1&&!/[x×]\s*\d+\s*$/i.test(name))name=name+" ×"+qty;
+    items.push({name:name.slice(0,60),amount});
+  }
+  return {items,total,currency};
+}
+/* ---------- 收據多品項清單（記帳表單） ---------- */
+const fmtAmt=n=>(+n||0).toLocaleString(undefined,{maximumFractionDigits:2});
+function syncReceiptItemsFromDom(){
+  const pend=pendingPhoto.expense;
+  if(!pend||!Array.isArray(pend.receiptItems))return;
+  document.querySelectorAll(".receipt-item-row").forEach(row=>{
+    const item=pend.receiptItems.find(x=>x.id===row.dataset.id);
+    if(!item)return;
+    const nameEl=row.querySelector(".receipt-name");
+    const amtEl=row.querySelector(".receipt-amount");
+    if(nameEl)item.name=nameEl.value;
+    if(amtEl)item.amount=amtEl.value;
+  });
+}
+function updateReceiptFoot(){
+  const pend=pendingPhoto.expense;
+  const foot=document.getElementById("receiptFoot");
+  if(!pend||!foot)return;
+  syncReceiptItemsFromDom();
+  const sum=(pend.receiptItems||[]).reduce((s,x)=>s+(parseFloat(x.amount)||0),0);
+  let h="品項合計 <b>"+fmtAmt(sum)+"</b>";
+  if(pend.receiptTotal!==null&&pend.receiptTotal!==undefined){
+    const diff=Math.round((pend.receiptTotal-sum)*100)/100;
+    h+="・收據總額 <b>"+fmtAmt(pend.receiptTotal)+"</b>・"+
+      (Math.abs(diff)<0.01?"金額相符 ✓":
+       "<span class=\"diff\">差 "+fmtAmt(Math.abs(diff))+(diff>0?"（總額較高，可能含稅/服務費或漏辨識）":"（品項較高，可能重複或辨識錯誤）")+"，請確認</span>");
+  }
+  foot.innerHTML=h;
+}
+function setSingleExpenseVisible(show){
+  ["singleExpenseFields","singleAmountField"].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el)el.style.display=show?"":"none";
+  });
+}
+function renderReceiptItems(){
+  const pend=pendingPhoto.expense;
+  const box=document.getElementById("receiptItems");
+  if(!box)return;
+  if(!pend||!Array.isArray(pend.receiptItems)||pend.receiptItems.length<2){
+    box.innerHTML="";
+    setSingleExpenseVisible(true);
+    return;
+  }
+  setSingleExpenseVisible(false);
+  box.innerHTML=`<div class="receipt-items"><h3>收據品項（${pend.receiptItems.length} 項，一次登錄多筆）</h3>
+   <div class="muted">每列品名與金額都可修改；付款人、分攤者、幣別與照片共用下方設定。</div>`+
+   pend.receiptItems.map(item=>`
+   <div class="receipt-item-row" data-id="${item.id}">
+    <input class="receipt-name" id="receiptName_${item.id}" value="${esc(item.name)}" placeholder="品名" oninput="updateReceiptFoot()">
+    <input class="receipt-amount" id="receiptAmount_${item.id}" type="number" inputmode="decimal" value="${esc(item.amount)}" placeholder="金額" oninput="updateReceiptFoot()">
+    <button type="button" class="del danger" aria-label="刪除品項" onclick="delReceiptItem('${item.id}')">✕</button>
+    <div class="receipt-original" id="receiptOriginal_${item.id}">${item.providerLabel?esc(item.providerLabel):""}</div>
+   </div>`).join("")+
+   `<button type="button" class="receipt-add" onclick="addReceiptItem()">＋ 新增品項</button>
+    <div class="receipt-foot" id="receiptFoot"></div></div>`;
+  updateReceiptFoot();
+}
+function delReceiptItem(id){
+  const pend=pendingPhoto.expense;
+  if(!pend||!Array.isArray(pend.receiptItems))return;
+  syncReceiptItemsFromDom();
+  pend.receiptItems=pend.receiptItems.filter(x=>x.id!==id);
+  if(pend.receiptItems.length>=2){renderReceiptItems();return;}
+  /* 刪到只剩一項就回到單筆欄位，帶入剩下的那項 */
+  const last=pend.receiptItems[0];
+  pend.receiptItems=null;pend.receiptTotal=null;
+  renderReceiptItems();
+  const title=document.getElementById("f_title");
+  const amount=document.getElementById("f_amount");
+  if(title)title.value=last?last.name:"";
+  if(amount)amount.value=last?last.amount:"";
+  pend.originalName=last&&last.original&&last.original!==last.name?last.original:"";
+  photoOriginal("expense",pend.originalName,last?last.providerLabel||"":"");
+}
+function addReceiptItem(){
+  const pend=pendingPhoto.expense;
+  if(!pend||!Array.isArray(pend.receiptItems))return;
+  syncReceiptItemsFromDom();
+  const item={id:uid(),name:"",original:"",amount:"",providerLabel:""};
+  pend.receiptItems.push(item);
+  renderReceiptItems();
+  const el=document.getElementById("receiptName_"+item.id);
+  if(el)el.focus();
+}
+/* 逐列翻譯品名：免費先行帶入、AI 背景更新，手改過的列不覆蓋 */
+function watchAiReceiptItem(pend,item,localized){
+  if(!localized||!localized.aiUpdatePromise)return;
+  const expected=localized.text;
+  localized.aiUpdatePromise.then(upd=>{
+    if(!upd||pendingPhoto.expense!==pend)return;
+    const el=document.getElementById("receiptName_"+item.id);
+    if(!el||el.value!==expected)return;
+    el.value=upd.text;
+    item.name=upd.text;
+    item.providerLabel="原文："+localized.original+"（"+upd.provider+"）";
+    const label=document.getElementById("receiptOriginal_"+item.id);
+    if(label)label.textContent=item.providerLabel;
+    if(upd.aiOk)photoStatus("expense","品項已更新為 AI 翻譯，請確認後儲存");
+  });
+}
+async function translateReceiptItems(pend){
+  for(const item of [...(pend.receiptItems||[])]){
+    if(pendingPhoto.expense!==pend)return;
+    const original=item.original||item.name;
+    if(!original||!detectTextLang(original))continue;
+    item.providerLabel="原文："+original+"（翻譯中…）";
+    const label0=document.getElementById("receiptOriginal_"+item.id);
+    if(label0)label0.textContent=item.providerLabel;
+    const localized=await localizeOcrName(original);
+    if(pendingPhoto.expense!==pend)return;
+    const el=document.getElementById("receiptName_"+item.id);
+    if(el&&el.value===original){
+      el.value=localized.text;
+      item.name=localized.text;
+    }
+    item.providerLabel=localized.provider?
+      "原文："+localized.original+"（"+localized.provider+"）":"";
+    const label=document.getElementById("receiptOriginal_"+item.id);
+    if(label)label.textContent=item.providerLabel;
+    watchAiReceiptItem(pend,item,localized);
+  }
+}
 async function onPhotoPicked(kind,input){
   const file=input.files&&input.files[0];
   input.value="";
@@ -1248,13 +1481,34 @@ async function onPhotoPicked(kind,input){
         }
       }
     }else{
+      const parsed=parseReceiptItems(text);
       const r=parseReceipt(text);
-      /* 只填新收據結果：沒抓到的金額/幣別回復空白與預設，不殘留舊值。
-         金額先帶入，不等翻譯；數字解析不受語言影響。 */
-      document.getElementById("f_amount").value=r.amount!==null?r.amount:"";
       const currencyEl=document.getElementById("f_currency");
-      if(r.currency)currencyEl.value=r.currency;
+      const currency=parsed.currency||r.currency;
+      if(currency)currencyEl.value=currency;
       else currencyEl.selectedIndex=0;
+      if(parsed.items.length>=2){
+        /* 多品項：逐列顯示可編輯清單，儲存時一次登錄多筆；
+           品名逐列翻譯（免費先行、AI 背景更新）。 */
+        pend.receiptItems=parsed.items.map(x=>({id:uid(),name:x.name,original:x.name,amount:x.amount,providerLabel:""}));
+        pend.receiptTotal=parsed.total!==null?parsed.total:r.amount;
+        pend.originalName="";
+        photoOriginal(kind,"");
+        document.getElementById("f_title").value="";
+        document.getElementById("f_amount").value=pend.receiptTotal!==null?pend.receiptTotal:"";
+        renderReceiptItems();
+        photoStatus(kind,"拆出 "+pend.receiptItems.length+" 個品項，翻譯品名中…");
+        await translateReceiptItems(pend);
+        if(pendingPhoto[kind]!==pend)return;
+        updateReceiptFoot();
+        photoStatus(kind,"已拆出 "+pend.receiptItems.length+" 個品項，請確認品名與金額後儲存（AI 翻譯完成會自動更新）");
+      }else{
+      /* 單品項或拆不出來：維持原本單筆流程。
+         只填新收據結果：沒抓到的金額回復空白，不殘留舊值；
+         金額先帶入，不等翻譯；數字解析不受語言影響。 */
+      pend.receiptItems=null;pend.receiptTotal=null;
+      renderReceiptItems();
+      document.getElementById("f_amount").value=r.amount!==null?r.amount:"";
       let titleMsg="";
       if(r.title){
         if(detectTextLang(r.title))
@@ -1286,6 +1540,7 @@ async function onPhotoPicked(kind,input){
         photoStatus(kind,(titleMsg?titleMsg+"；":"")+"已帶入金額與品項，請確認",!!titleMsg&&titleMsg.includes("失敗"));
       else
         photoStatus(kind,(titleMsg?titleMsg+"；":"")+"沒抓到金額，請手動填寫",true);
+      }
     }
   }catch(e){
     if(pendingPhoto[kind]===pend){
@@ -1452,8 +1707,11 @@ function addExpense(){
   const t=trip();
   openModal(`<h2>新增支出</h2>
    ${photoFieldHtml("expense","拍照/上傳收據辨識金額")}
+   <div id="receiptItems"></div>
+   <div id="singleExpenseFields">
    <label>項目</label><input id="f_title" placeholder="例：晚餐">
-   <div class="grid2"><div><label>金額</label><input id="f_amount" type="number" inputmode="decimal" placeholder="0"></div>
+   </div>
+   <div class="grid2"><div id="singleAmountField"><label>金額</label><input id="f_amount" type="number" inputmode="decimal" placeholder="0"></div>
    <div><label>幣別</label><select id="f_currency"><option value="FX">${esc(t.fxName)}</option><option value="TWD">台幣</option></select></div></div>
    <label>誰付的</label><select id="f_payer">${t.members.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select>
    <label>分給誰（均分）</label><div class="checks">${t.members.map(m=>`<label><input type="checkbox" class="sharer" value="${m.id}" checked>${esc(m.name)}</label>`).join("")}</div>
@@ -1461,11 +1719,32 @@ function addExpense(){
    <button class="primary" onclick="saveExpense()">新增</button></div>`);
 }
 async function saveExpense(){
-  const amount=parseFloat(val("f_amount"));
   const sharers=[...document.querySelectorAll(".sharer:checked")].map(x=>x.value);
+  const pend=pendingPhoto.expense;
+  /* 多品項模式：每個品項存成一筆支出，共用付款人/分攤者/幣別/照片 */
+  if(pend&&Array.isArray(pend.receiptItems)&&pend.receiptItems.length>=2&&
+     document.querySelectorAll(".receipt-item-row").length>=2){
+    syncReceiptItemsFromDom();
+    const rows=pend.receiptItems.map(x=>({title:String(x.name||"").trim(),
+      amount:parseFloat(x.amount),original:x.original||""}));
+    if(!sharers.length||rows.some(x=>!x.title||!(x.amount>0))){
+      alert("請確認每個品項都有品名與金額，並至少選一位分攤者");return;
+    }
+    const currency=val("f_currency"),payer=val("f_payer");
+    const photo=await resolvePendingPhoto("expense");
+    rows.forEach(x=>{
+      const item={id:uid(),title:x.title,amount:x.amount,currency,payer,sharers};
+      if(x.original&&x.original!==x.title)item.note="原文："+x.original;
+      if(photo)item.photo=photo;
+      trip().expenses.push(item);
+    });
+    closeModal();save();render();
+    return;
+  }
+  const amount=parseFloat(val("f_amount"));
   if(!val("f_title")||!(amount>0)||!sharers.length){alert("請填項目、金額，並至少選一位分攤者");return;}
   const item={id:uid(),title:val("f_title"),amount,currency:val("f_currency"),payer:val("f_payer"),sharers};
-  const originalName=pendingPhoto.expense&&pendingPhoto.expense.originalName;
+  const originalName=pend&&pend.originalName;
   if(originalName)item.note="原文："+originalName;
   const photo=await resolvePendingPhoto("expense");
   if(photo)item.photo=photo;
