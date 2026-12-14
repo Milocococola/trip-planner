@@ -4,75 +4,135 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>旅程規劃</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#fff7ed;--card:#fff;--ink:#292524;--muted:#78716c;--accent:#f97316;--accent2:#0ea5e9;--green:#16a34a;--red:#dc2626;--line:#fed7aa;--radius:16px}
+:root{--bg:#fff9f0;--card:#ffffff;--soft:#fff3e0;--ink:#1f2a26;--muted:#5f6f68;--line:#ead9c2;--teal:#0b6e5d;--teal-dark:#084f43;--mango:#f5a623;--coral:#e85447;--sky:#2e86ab;--radius:24px;--shadow:0 10px 28px rgba(95,70,35,.10)}
+@media(prefers-color-scheme:dark){:root{--bg:#12201b;--card:#1c2f28;--soft:#274034;--ink:#f3ede2;--muted:#b8c4bc;--line:#355146;--teal:#2fbf9f;--teal-dark:#25a386;--mango:#f7b955;--coral:#ff7a6b;--sky:#5db4d6;--shadow:0 10px 28px rgba(0,0,0,.35)}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:linear-gradient(180deg,#ffedd5,#fff7ed 240px);color:var(--ink);font-size:16px}
-header{position:sticky;top:0;z-index:20;background:rgba(255,247,237,.92);backdrop-filter:blur(8px);padding:12px 16px 8px;border-bottom:1px solid var(--line)}
-h1{margin:0;font-size:22px}
-.sub{color:var(--muted);font-size:13px;margin-top:2px}
-main{max-width:760px;margin:0 auto;padding:14px 14px 96px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(249,115,22,.07)}
-.trip-card{cursor:pointer}
-.trip-card:active{transform:scale(.99)}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.55}
+header{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);padding:10px 16px;border-bottom:1px solid var(--line)}
+header .row{max-width:768px;margin:0 auto}
+h1{margin:0;font-size:18px;font-weight:900;letter-spacing:.02em}
+.sub{color:var(--muted);font-size:12px;margin-top:1px}
+main{max-width:768px;margin:0 auto;padding:16px 16px 110px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}
 .row{display:flex;align-items:center;gap:8px}
 .grow{flex:1;min-width:0}
-.title{font-weight:700;font-size:17px}
+.title{font-weight:900;font-size:17px}
 .muted{color:var(--muted);font-size:13px}
-button{font:inherit;border:0;border-radius:999px;padding:8px 14px;background:#ffedd5;color:#9a3412;cursor:pointer;font-size:14px}
-button:active{opacity:.75}
-button.primary{background:var(--accent);color:#fff;font-weight:700}
-button.blue{background:var(--accent2);color:#fff}
-button.danger{background:#fee2e2;color:var(--red)}
-button.small{padding:5px 10px;font-size:13px}
-button.icon{padding:6px 9px;background:transparent;font-size:15px}
-.fab{position:fixed;right:18px;bottom:22px;z-index:30;background:var(--accent);color:#fff;font-weight:700;padding:14px 20px;border-radius:999px;box-shadow:0 6px 18px rgba(249,115,22,.45);font-size:16px}
-.tabs{display:flex;gap:8px;margin:10px 0}
-.tabs button{flex:1;padding:10px;background:#fff;border:1px solid var(--line)}
-.tabs button.on{background:var(--accent);color:#fff;font-weight:700;border-color:var(--accent)}
-.days{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}
-.days button{white-space:nowrap;background:#fff;border:1px solid var(--line)}
-.days button.on{background:var(--accent2);color:#fff;border-color:var(--accent2);font-weight:700}
-.item{display:flex;gap:10px}
-.time{font-weight:700;color:var(--accent);min-width:52px;font-size:15px;padding-top:2px}
-.badge{display:inline-block;background:#e0f2fe;color:#0369a1;border-radius:999px;padding:1px 8px;font-size:12px;margin-left:6px}
-.warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;font-size:14px}
-.group-title{font-weight:800;margin:16px 2px 8px;font-size:16px}
-label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
-input,select,textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid #d6d3d1;border-radius:12px;background:#fff}
-textarea{min-height:64px}
-.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
+button{font:inherit;border:1px solid transparent;border-radius:999px;padding:9px 16px;min-height:40px;background:var(--soft);color:var(--ink);cursor:pointer;font-size:14px;font-weight:700}
+button:active{opacity:.78;transform:scale(.99)}
+button:disabled{cursor:default}
+button.primary{background:var(--teal);color:#fff;font-weight:900}
+button.blue{background:var(--sky);color:#fff;font-weight:900}
+button.danger{background:var(--card);border-color:var(--line);color:var(--coral)}
+button.small{padding:7px 13px;font-size:13px;min-height:40px}
+button.icon{padding:6px 10px;min-width:40px;min-height:40px;background:var(--soft);font-size:15px}
+button.ghost{background:var(--card);border-color:var(--line);color:var(--ink)}
+.fab{position:fixed;right:max(18px,calc(50% - 366px));bottom:22px;z-index:45;background:var(--teal);color:#fff;font-weight:900;padding:14px 22px;min-height:52px;border-radius:999px;box-shadow:0 12px 28px rgba(11,110,93,.38);font-size:16px}
+/* 首頁橫幅與旅程卡 */
+.hero{position:relative;height:240px;border-radius:28px;overflow:hidden;margin-bottom:14px;box-shadow:var(--shadow);background:var(--teal-dark)}
+.hero img,.trip-cover img,.trip-hero img,.day-banner img,.souv-banner img{width:100%;height:100%;object-fit:cover;display:block}
+.hero::after,.trip-cover::after,.trip-hero::after,.day-banner::after,.souv-banner::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08) 35%,rgba(0,0,0,.62))}
+.glass{position:absolute;left:16px;bottom:16px;z-index:2;background:rgba(0,0,0,.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.22);border-radius:24px;padding:14px 18px;color:#fff;max-width:calc(100% - 32px)}
+.glass .kicker{font-size:12px;font-weight:900;letter-spacing:.14em;color:#ffd98a}
+.glass .big{font-size:30px;font-weight:900;line-height:1.2;margin:2px 0}
+.glass .small-line{font-size:14px;opacity:.92}
+.create-btn{width:100%;min-height:54px;background:var(--teal);color:#fff;font-size:17px;font-weight:900;border-radius:999px;margin-bottom:18px;box-shadow:0 10px 24px rgba(11,110,93,.30)}
+.trip-card{padding:0;overflow:hidden;cursor:pointer}
+.trip-cover{position:relative;height:192px;background:var(--teal-dark)}
+.status-badge{position:absolute;left:14px;top:14px;z-index:2;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:900;backdrop-filter:blur(6px)}
+.days-badge{position:absolute;right:14px;bottom:14px;z-index:2;background:var(--mango);color:#4a2f00;border-radius:999px;padding:5px 13px;font-size:13px;font-weight:900}
+.trip-body{padding:16px 18px 18px}
+.trip-name{font-size:23px;font-weight:900;line-height:1.3}
+.trip-meta{color:var(--muted);font-size:14px;margin:3px 0 12px}
+.stat-row{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+.stat{background:var(--soft);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700}
+.trip-actions{display:flex;gap:8px}
+.trip-actions button{flex:1;min-height:44px}
+.trip-actions .open-btn{flex:1.6;background:var(--teal);color:#fff;font-weight:900}
+/* 旅程內頁 */
+.trip-hero{position:relative;height:256px;border-radius:28px;overflow:hidden;margin-bottom:12px;box-shadow:var(--shadow);background:var(--teal-dark)}
+.hero-btn{position:absolute;top:14px;z-index:3;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.25);backdrop-filter:blur(8px);font-weight:900}
+.hero-btn.left{left:14px}.hero-btn.right{right:14px}
+.tabs{position:sticky;top:61px;z-index:35;display:flex;gap:8px;margin:0 0 14px;padding:6px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:999px}
+.tabs button{flex:1;min-height:46px;background:var(--card);border-color:var(--line);font-weight:900;font-size:15px}
+.tabs button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.days{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none}
+.days::-webkit-scrollbar{display:none}
+.days button{white-space:nowrap;min-width:76px;min-height:58px;border-radius:16px;background:var(--card);border-color:var(--line);font-weight:900;line-height:1.3;padding:8px 10px}
+.days button .dow{display:block;font-size:12px;font-weight:700;opacity:.75}
+.days button.on{background:var(--mango);color:#4a2f00;border-color:var(--mango)}
+.day-banner{position:relative;height:168px;border-radius:24px;overflow:hidden;margin-bottom:12px;background:var(--teal);box-shadow:var(--shadow)}
+.day-banner .glass{left:14px;bottom:14px;padding:10px 16px;border-radius:18px}
+.day-banner .big{font-size:21px}
+.pending{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:11px 14px;margin-bottom:12px;font-size:14px;font-weight:700}
+.pending b{color:var(--coral)}
+.item{display:flex;gap:12px}
+.time{background:var(--soft);border-radius:14px;font-weight:900;color:var(--teal-dark);min-width:64px;height:fit-content;text-align:center;padding:8px 4px;font-size:14px}
+@media(prefers-color-scheme:dark){.time{color:var(--teal)}}
+.badge{display:inline-block;background:var(--soft);color:var(--teal-dark);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:900;margin-left:6px;vertical-align:2px}
+@media(prefers-color-scheme:dark){.badge{color:var(--teal)}}
+.badge.coral{background:color-mix(in srgb,var(--coral) 16%,var(--card));color:var(--coral)}
+.badge.sky{background:color-mix(in srgb,var(--sky) 16%,var(--card));color:var(--sky)}
+.item-ops{display:flex;flex-direction:column;gap:6px}
+.item-ops .ops-row{display:flex;gap:6px}
+.item-ops button{min-width:40px;min-height:40px;padding:5px 9px}
+.warn{background:color-mix(in srgb,var(--coral) 10%,var(--card));border:1px solid color-mix(in srgb,var(--coral) 45%,var(--line));color:var(--ink);border-radius:var(--radius);padding:14px 16px;margin-bottom:12px;font-size:14px;font-weight:700}
+.group-title{font-weight:900;margin:20px 2px 9px;font-size:17px}
+label{display:block;font-size:13px;color:var(--muted);margin:13px 0 5px;font-weight:700}
+input,select,textarea{width:100%;font:inherit;padding:11px 13px;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:var(--teal)}
+textarea{min-height:68px}
+.modal-bg{position:fixed;inset:0;background:rgba(20,30,25,.5);z-index:60;display:none;align-items:flex-end;justify-content:center}
 .modal-bg.open{display:flex}
-.modal{background:#fff;width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 28px}
-@media(min-width:640px){.modal-bg{align-items:center}.modal{border-radius:20px}}
-.modal h2{margin:0 0 6px;font-size:19px}
-.actions{display:flex;gap:10px;margin-top:18px}
-.actions button{flex:1;padding:12px}
+.modal{background:var(--card);color:var(--ink);width:100%;max-width:768px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 18px 30px;box-shadow:var(--shadow)}
+@media(min-width:640px){.modal-bg{align-items:center;padding:18px}.modal{border-radius:24px}}
+.modal h2{margin:0 0 6px;font-size:20px;font-weight:900}
+.actions{display:flex;gap:10px;margin-top:20px}
+.actions button{flex:1;padding:12px;min-height:50px;border-radius:999px}
+.actions button:not(.primary):not(.danger){background:var(--card);border-color:var(--line)}
 .checks{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-.checks label{display:flex;align-items:center;gap:6px;margin:0;background:#ffedd5;padding:8px 12px;border-radius:999px;color:var(--ink);font-size:14px}
-.checks input{width:auto}
-.souv{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed #fde68a}
+.checks label{display:flex;align-items:center;gap:6px;margin:0;background:var(--soft);padding:9px 14px;min-height:42px;border-radius:999px;color:var(--ink);font-size:14px}
+.checks input{width:20px;height:20px;min-height:0;accent-color:var(--teal)}
+.souv-banner{position:relative;height:150px;border-radius:24px;overflow:hidden;margin-bottom:12px;background:var(--teal);box-shadow:var(--shadow)}
+.souv-banner .glass{left:14px;bottom:14px;padding:10px 16px;border-radius:18px}
+.souv-banner .big{font-size:21px}
+.souv{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
 .souv:last-child{border-bottom:0}
-.souv input{width:22px;height:22px;accent-color:var(--green)}
+.souv input{width:26px;height:26px;min-height:0;flex:none;accent-color:var(--teal)}
 .done{text-decoration:line-through;color:var(--muted)}
-.progress{height:10px;background:#ffedd5;border-radius:999px;overflow:hidden;margin:8px 0}
-.progress div{height:100%;background:var(--green);transition:width .3s}
-.rec{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed #bae6fd}
+.progress{height:12px;background:var(--soft);border-radius:999px;overflow:hidden;margin:9px 0 2px}
+.progress div{height:100%;background:var(--teal);border-radius:999px;transition:width .3s}
+.rec{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
 .rec:last-child{border-bottom:0}
-.empty{text-align:center;color:var(--muted);padding:28px 10px}
-.sync{font-size:12px;padding:3px 10px;border-radius:999px;background:#dcfce7;color:#166534}
-.sync.busy{background:#fef9c3;color:#854d0e}
-.sync.local{background:#e7e5e4;color:#57534e}
+.empty{text-align:center;color:var(--muted);padding:30px 12px;background:var(--card);border:1px dashed var(--line);border-radius:var(--radius);margin-bottom:12px}
+.sync{font-size:12px;font-weight:900;padding:5px 11px;border-radius:999px;background:color-mix(in srgb,var(--teal) 15%,var(--card));color:var(--teal-dark);white-space:nowrap}
+@media(prefers-color-scheme:dark){.sync{color:var(--teal)}}
+.sync.busy{background:color-mix(in srgb,var(--mango) 22%,var(--card));color:#8a5a00}
+@media(prefers-color-scheme:dark){.sync.busy{color:var(--mango)}}
+.sync.local{background:var(--soft);color:var(--muted)}
+.total-card{background:linear-gradient(135deg,var(--teal),var(--teal-dark));color:#fff;border:0}
+.total-card .muted{color:rgba(255,255,255,.82)}
+.total-amount{font-size:34px;font-weight:900;line-height:1.25}
 .settle{font-size:15px;line-height:1.9}
-.pos{color:var(--green);font-weight:700}.neg{color:var(--red);font-weight:700}
+.pos{color:var(--teal);font-weight:900}.neg{color:var(--coral);font-weight:900}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.member-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.member-card{margin:0;padding:14px 16px}
+.member-card .name{font-weight:900;font-size:16px}
+.member-card .amt{font-size:19px;font-weight:900;margin-top:2px}
+@media(max-width:420px){.hero{height:224px}.trip-hero{height:232px}.glass .big{font-size:26px}.member-grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <header>
-  <div class="row"><div class="grow"><h1 id="hdrTitle">✈️ 旅程規劃</h1><div class="sub" id="hdrSub">行程・紀念品・分帳，一家人同步看</div></div>
+  <div class="row"><div class="grow"><h1 id="hdrTitle">旅程規劃</h1><div class="sub" id="hdrSub">行程・紀念品・分帳，一家人同步看</div></div>
   <span class="sync local" id="syncBadge">離線本機</span>
-  <button class="icon" onclick="openSettings()" title="同步設定">⚙️</button></div>
+  <button class="icon" onclick="openSettings()" title="同步設定" aria-label="同步設定"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button></div>
 </header>
 <main id="app"></main>
 <button class="fab" id="fab" onclick="fabAction()">＋ 新增旅程</button>
@@ -236,7 +296,7 @@ function seedData(){
  ];
  return {trips:[{id:uid(),name:"曼谷家庭旅行",dest:"曼谷",start:"2026-12-22",end:"2026-12-27",
    members:m,fxName:"泰銖",fxRate:1,items,souvenirs,expenses:[],
-   warn:"⚠️ 肉乾、肉鬆等肉製品不可帶回台灣（非洲豬瘟疫區，初犯罰 NT$200,000）。購物滿 2,000 泰銖可退稅。"}]};
+   warn:"注意：肉乾、肉鬆等肉製品不可帶回台灣（非洲豬瘟疫區，初犯罰 NT$200,000）。購物滿 2,000 泰銖可退稅。"}]};
 }
 
 /* ---------- 狀態與同步 ---------- */
@@ -294,30 +354,80 @@ function datesOf(t){
 }
 const fmtDay=s=>{const d=new Date(s+"T00:00:00");return (d.getMonth()+1)+"/"+d.getDate()+"（"+"日一二三四五六"[d.getDay()]+"）";};
 
+
+/* ---------- 視覺素材（僅畫面，不影響資料） ---------- */
+const IMG={
+ hero:"https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=1400&q=80&auto=format&fit=crop",
+ bangkok:"https://images.unsplash.com/photo-1508009603885-50cf7c579365?w=1400&q=80&auto=format&fit=crop",
+ grandPalace:"https://images.unsplash.com/photo-1563492065599-3520f775eeed?w=1400&q=80&auto=format&fit=crop",
+ guardian:"https://images.unsplash.com/photo-1598970605070-a38a6ccd3a2d?w=1400&q=80&auto=format&fit=crop",
+ thaiTemple:"https://images.unsplash.com/photo-1528181304800-259b08848526?w=1400&q=80&auto=format&fit=crop",
+ ayutthaya:"https://thailandguide.co.uk/images/hero/desktop/ayutthaya-wat-chaiwatthanaram.webp",
+ watPaknam:"https://image.kkday.com/v2/image/get/c_fill%2Ch_800%2Cq_55%2Ct_webp%2Cw_1240/s1.kkday.com/product_182739/20240626093447_p9iuv/jpg",
+ chatuchak:"https://images.travelandleisureasia.com/wp-content/uploads/sites/7/2024/07/06011529/chatuchak-market-2.jpeg?tr=w-1200",
+ souvenirs:"https://ik.imagekit.io/tvlk/blog/2024/04/bangkok-things-to-buy.jpg?tr=q-70,c-at_max,w-1200,h-600,dpr-2",
+ generic:"https://images.unsplash.com/photo-1503220317375-aaad61436b1b?w=1400&q=80&auto=format&fit=crop",
+ beach:"https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?w=1400&q=80&auto=format&fit=crop"
+};
+const coverFor=t=>/曼谷|泰國/.test(t.dest+t.name)?IMG.bangkok:IMG.generic;
+const tripStatus=t=>{const today=new Date().toISOString().slice(0,10);
+  return today<t.start?"即將出發":today>t.end?"已結束":"旅行中";};
+const dayVisual=(t,date)=>{
+  const bkk={"2026-12-22":[IMG.bangkok,"抵達曼谷・迎賓晚餐"],
+    "2026-12-23":[IMG.grandPalace,"大皇宮・寺廟・河濱夜市"],
+    "2026-12-24":[IMG.ayutthaya,"大城古蹟一日遊"],
+    "2026-12-25":[IMG.watPaknam,"水門寺・吞武里海鮮"],
+    "2026-12-26":[IMG.chatuchak,"恰圖恰・ICONSIAM・泰拳"],
+    "2026-12-27":[IMG.guardian,"回程日"]};
+  if(/曼谷|泰國/.test(t.dest+t.name)&&bkk[date])return bkk[date];
+  const first=t.items.find(i=>i.date===date);
+  return [coverFor(t),first?first.title:t.dest];
+};
+
 /* ---------- 畫面 ---------- */
 function render(){
   const t=trip();
-  $("#hdrTitle").textContent=t?("✈️ "+t.name):"✈️ 旅程規劃";
+  $("#hdrTitle").textContent=t?t.name:"旅程規劃";
+  $("#fab").style.display=t?"":"none";
   $("#hdrSub").textContent=t?(t.dest+"・"+t.start+" ～ "+t.end):"行程・紀念品・分帳，一家人同步看";
   $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":"＋ 新增支出"):"＋ 新增旅程";
   $("#app").innerHTML=t?tripHtml(t):listHtml();
 }
 function listHtml(){
-  if(!state.trips.length)return `<div class="empty">還沒有旅程，點右下角新增第一趟吧！</div>`;
-  return state.trips.map(t=>`
+  let h=`<div class="hero"><img src="${IMG.hero}" alt="旅行地圖與相機">
+    <div class="glass"><div class="kicker">✦ 行程・紀念品・分帳，一趟一本搞定</div>
+    <div class="big">我的旅程</div><div class="small-line">下一趟，去哪裡？</div></div></div>
+   <button class="create-btn" onclick="editTrip(null)">＋ 建立新旅程</button>`;
+  if(!state.trips.length)return h+`<div class="empty">還沒有旅程，點上方按鈕建立第一趟吧！</div>`;
+  return h+state.trips.map(t=>{const days=datesOf(t).length;return `
    <div class="card trip-card" onclick="openTrip('${t.id}')">
-     <div class="row"><div class="grow">
-       <div class="title">${esc(t.name)}</div>
-       <div class="muted">📍 ${esc(t.dest)}・${t.start} ～ ${t.end}・${t.members.length} 人</div>
+     <div class="trip-cover"><img src="${coverFor(t)}" alt="${esc(t.dest)}" loading="lazy">
+       <span class="status-badge">${tripStatus(t)}</span>
+       <span class="days-badge">${days} 天</span></div>
+     <div class="trip-body">
+       <div class="trip-name">${esc(t.name)}</div>
+       <div class="trip-meta">${esc(t.dest)}・${t.start} ～ ${t.end}</div>
+       <div class="stat-row">
+         <span class="stat">行程 ${t.items.length} 項</span>
+         <span class="stat">紀念品 ${t.souvenirs.filter(x=>x.bought).length}/${t.souvenirs.length}</span>
+         <span class="stat">${t.members.length} 人分帳</span>
+       </div>
+       <div class="trip-actions">
+         <button class="open-btn" onclick="event.stopPropagation();openTrip('${t.id}')">開啟旅程</button>
+         <button class="ghost" onclick="event.stopPropagation();editTrip('${t.id}')">編輯</button>
+         <button class="danger" onclick="event.stopPropagation();delTrip('${t.id}')">刪除</button>
+       </div>
      </div>
-     <button class="small" onclick="event.stopPropagation();editTrip('${t.id}')">編輯</button>
-     <button class="small danger" onclick="event.stopPropagation();delTrip('${t.id}')">刪除</button>
-     <span>›</span></div>
-   </div>`).join("");
+   </div>`;}).join("");
 }
 function tripHtml(t){
-  const tabs=[["items","🗓 行程"],["souv","🎁 紀念品"],["split","💰 分帳"]];
-  let h=`<button class="small" onclick="view.tripId=null;render()">← 全部旅程</button>
+  const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"]];
+  let h=`<div class="trip-hero"><img src="${coverFor(t)}" alt="${esc(t.dest)}">
+    <button class="hero-btn left" onclick="view.tripId=null;render()">← 旅程列表</button>
+    <button class="hero-btn right" onclick="editTrip('${t.id}')">✎ 編輯旅程</button>
+    <div class="glass"><div class="kicker">${t.start} ～ ${t.end}・${datesOf(t).length} 天</div>
+    <div class="big">${esc(t.name)}</div>
+    <div class="small-line">${esc(t.dest)}・${t.members.map(m=>esc(m.name)).join("、")}</div></div></div>
    <div class="tabs">${tabs.map(x=>`<button class="${view.tab===x[0]?"on":""}" onclick="view.tab='${x[0]}';render()">${x[1]}</button>`).join("")}</div>`;
   if(view.tab==="items")h+=itemsHtml(t);
   else if(view.tab==="souv")h+=souvHtml(t);
@@ -327,21 +437,31 @@ function tripHtml(t){
 function itemsHtml(t){
   const days=datesOf(t);
   if(!view.day||!days.includes(view.day))view.day=days[0];
-  let h=`<div class="days">${days.map(d=>`<button class="${d===view.day?"on":""}" onclick="view.day='${d}';render()">${fmtDay(d)}</button>`).join("")}</div>`;
+  const dayBtn=d=>{const dt=new Date(d+"T00:00:00");
+    return `<button class="${d===view.day?"on":""}" onclick="view.day='${d}';render()">${dt.getMonth()+1}/${dt.getDate()}<span class="dow">週${"日一二三四五六"[dt.getDay()]}</span></button>`;};
+  let h=`<div class="days">${days.map(dayBtn).join("")}</div>`;
+  const vis=dayVisual(t,view.day);
+  h+=`<div class="day-banner"><img src="${vis[0]}" alt="" loading="lazy">
+    <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])}</div></div></div>`;
   const list=t.items.filter(i=>i.date===view.day);
-  if(!list.length)h+=`<div class="empty">這天還沒有行程，點右下角新增，或看看下方推薦景點 👇</div>`;
-  h+=list.map((i,idx)=>`
+  const pending=list.filter(i=>/待訂|待預訂|未訂/.test(i.title+i.note));
+  if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
+  if(!list.length)h+=`<div class="empty">這天還沒有行程，點右下角新增，或看看下方推薦景點</div>`;
+  h+=list.map((i,idx)=>{const isPending=/待訂|待預訂|未訂/.test(i.title+i.note);return `
    <div class="card"><div class="item">
      <div class="time">${esc(i.time||"--:--")}</div>
-     <div class="grow"><div class="title" style="font-size:16px">${esc(i.title)}</div>
-       ${i.place?`<div class="muted">📍 ${esc(i.place)}</div>`:""}
+     <div class="grow"><div class="title" style="font-size:16px">${esc(i.title)}${isPending?`<span class="badge coral">待訂</span>`:""}${i.place?`<span class="badge sky">${esc(i.place)}</span>`:""}</div>
        ${i.note?`<div class="muted">${esc(i.note)}</div>`:""}</div>
-     <div>
-       <button class="icon" onclick="moveItem('${i.id}',-1)" ${idx===0?"disabled style=opacity:.3":""}>⬆</button>
-       <button class="icon" onclick="moveItem('${i.id}',1)" ${idx===list.length-1?"disabled style=opacity:.3":""}>⬇</button><br>
-       <button class="icon" onclick="editItem('${i.id}')">✏️</button>
-       <button class="icon" onclick="delItem('${i.id}')">🗑</button>
-     </div></div></div>`).join("");
+     <div class="item-ops">
+       <div class="ops-row">
+         <button class="icon" aria-label="上移" onclick="moveItem('${i.id}',-1)" ${idx===0?"disabled style=opacity:.3":""}>↑</button>
+         <button class="icon" aria-label="下移" onclick="moveItem('${i.id}',1)" ${idx===list.length-1?"disabled style=opacity:.3":""}>↓</button>
+       </div>
+       <div class="ops-row">
+         <button class="icon" aria-label="編輯" onclick="editItem('${i.id}')">✎</button>
+         <button class="icon" aria-label="刪除" onclick="delItem('${i.id}')">✕</button>
+       </div>
+     </div></div></div>`;}).join("");
   h+=recHtml(t);
   return h;
 }
@@ -356,22 +476,24 @@ function recHtml(t){
   const row=s=>`<div class="rec"><div class="grow"><b>${esc(s[0])}</b><span class="badge">${esc(s[1])}・${esc(s[2])}</span>
      <div class="muted">${esc(s[3])}</div></div>
      <button class="small blue" onclick="addSpot('${esc(s[0])}','${esc(s[2])}')">＋ 加入</button></div>`;
-  let h=`<div class="group-title">🌟 ${city}推薦景點（點一下加入 ${fmtDay(view.day)}）</div><div class="card">`;
-  if(near.length)h+=`<div class="muted" style="margin-bottom:4px">📍 和今天行程同區域（${areas.join("、")}）附近：</div>`+near.map(row).join("");
+  let h=`<div class="group-title">✦ ${city}推薦景點（點一下加入 ${fmtDay(view.day)}）</div><div class="card">`;
+  if(near.length)h+=`<div class="muted" style="margin-bottom:4px">和今天行程同區域（${areas.join("、")}）附近：</div>`+near.map(row).join("");
   h+=rest.slice(0,8).map(row).join("")+`</div>`;
   return h;
 }
 function souvHtml(t){
   const total=t.souvenirs.length,done=t.souvenirs.filter(s=>s.bought).length;
-  let h=t.warn?`<div class="warn">${esc(t.warn)}</div>`:"";
+  let h=`<div class="souv-banner"><img src="${/曼谷|泰國/.test(t.dest+t.name)?IMG.souvenirs:IMG.beach}" alt="" loading="lazy">
+    <div class="glass"><div class="kicker">紀念品清單</div><div class="big">買好買滿，別漏掉</div></div></div>`;
+  h+=t.warn?`<div class="warn">${esc(t.warn)}</div>`:"";
   h+=`<div class="card"><b>購買進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div></div>`;
   const groups={};
   t.souvenirs.forEach(s=>{(groups[s.place]=groups[s.place]||[]).push(s);});
   for(const g of Object.keys(groups)){
-    h+=`<div class="group-title">🛍 ${esc(g)}</div><div class="card">`+groups[g].map(s=>`
+    h+=`<div class="group-title">${esc(g)}</div><div class="card">`+groups[g].map(s=>`
       <div class="souv"><input type="checkbox" ${s.bought?"checked":""} onchange="toggleSouv('${s.id}')">
       <span class="grow ${s.bought?"done":""}">${esc(s.name)}</span>
-      <button class="icon" onclick="delSouv('${s.id}')">🗑</button></div>`).join("")+`</div>`;
+      <button class="icon" aria-label="刪除" onclick="delSouv('${s.id}')">✕</button></div>`).join("")+`</div>`;
   }
   if(!total)h+=`<div class="empty">還沒有紀念品清單</div>`;
   return h;
@@ -396,14 +518,20 @@ function splitHtml(t){
     if(debtors[di].amt<0.5)di++;if(creditors[ci].amt<0.5)ci++;
   }
   const name=id=>(t.members.find(m=>m.id===id)||{}).name||"?";
-  let h=`<div class="card"><div class="row"><b class="grow">成員</b>
+  const totalSpent=t.expenses.reduce((sum,e)=>sum+toTWD(e),0);
+  let h=`<div class="card total-card"><div class="muted">全團總支出（換算台幣）</div>
+    <div class="total-amount">NT$${Math.round(totalSpent).toLocaleString()}</div>
+    <div class="muted">${t.expenses.length} 筆支出・${t.members.length} 人分帳</div></div>`;
+  h+=`<div class="member-grid">`+t.members.map(m=>`
+    <div class="card member-card"><div class="name">${esc(m.name)}</div>
+    <div class="amt ${bal[m.id]>=0?"pos":"neg"}">${bal[m.id]>=0?"應收":"應付"} NT$${Math.round(Math.abs(bal[m.id])).toLocaleString()}</div></div>`).join("")+`</div>`;
+  h+=`<div class="card"><div class="row"><b class="grow">成員</b>
     <button class="small" onclick="editMembers()">管理成員</button></div>
     <div class="muted" style="margin-top:6px">${t.members.map(m=>esc(m.name)).join("、")}</div>
     <div class="row" style="margin-top:10px"><span class="muted grow">外幣：${esc(t.fxName)}，匯率 1 ${esc(t.fxName)} = NT$${t.fxRate}</span>
     <button class="small" onclick="editFx()">設定匯率</button></div></div>`;
-  h+=`<div class="card"><b>結算（台幣）</b><div class="settle">`+
-    t.members.map(m=>`${esc(m.name)}：<span class="${bal[m.id]>=0?"pos":"neg"}">${bal[m.id]>=0?"應收":"應付"} NT$${Math.round(Math.abs(bal[m.id])).toLocaleString()}</span>`).join("<br>")+
-    (transfers.length?`<hr style="border:0;border-top:1px dashed #fed7aa"><b>轉帳建議</b><br>`+transfers.join("<br>"):`<br><span class="muted">目前不用轉帳 🎉</span>`)+
+  h+=`<div class="card"><b>轉帳建議</b><div class="settle">`+
+    (transfers.length?transfers.join("<br>"):`<span class="muted">目前不用轉帳，大家都結清了</span>`)+
     `</div></div>`;
   h+=`<div class="group-title">支出明細</div>`;
   if(!t.expenses.length)h+=`<div class="empty">還沒有支出，點右下角新增</div>`;
@@ -413,7 +541,7 @@ function splitHtml(t){
      <div class="muted">${esc(name(e.payer))} 付・分給 ${e.sharers.map(name).map(esc).join("、")}</div></div>
      <div style="text-align:right"><b>${e.currency==="FX"?esc(t.fxName)+" ":"NT$"}${(+e.amount).toLocaleString()}</b>
      ${e.currency==="FX"?`<div class="muted">≈ NT$${Math.round(toTWD(e)).toLocaleString()}</div>`:""}</div>
-     <button class="icon" onclick="delExpense('${e.id}')">🗑</button></div></div>`).join("");
+     <button class="icon" aria-label="刪除" onclick="delExpense('${e.id}')">✕</button></div></div>`).join("");
   return h;
 }
 /* ---------- 操作 ---------- */
@@ -461,7 +589,7 @@ function editItem(id){
    <label>標題</label><input id="f_title" value="${esc(i.title)}" placeholder="例：大皇宮" oninput="recFilter(this.value)">
    <label>地點</label><input id="f_place" value="${esc(i.place)}">
    <label>備註</label><textarea id="f_note">${esc(i.note)}</textarea>
-   ${city?`<div class="group-title">🌟 ${city}景點推薦（點一下帶入）</div><div id="recList"></div>`:""}
+   ${city?`<div class="group-title">✦ ${city}景點推薦（點一下帶入）</div><div id="recList"></div>`:""}
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveItem('${id||""}')">儲存</button></div>`);
   if(city)recFilter("");
@@ -555,7 +683,7 @@ function saveExpense(){
 }
 function delExpense(id){if(!confirm("刪除這筆支出？"))return;const t=trip();t.expenses=t.expenses.filter(x=>x.id!==id);save();render();}
 function openSettings(){
-  openModal(`<h2>⚙️ 同步設定</h2>
+  openModal(`<h2>同步設定</h2>
    <p class="muted">用家人分享連結（網址後面有 #k=鑰匙）開啟就會自動同步，不用設定。鑰匙只存在分享連結和這台裝置，不在公開程式碼裡。部署方法見 README。</p>
    <label>Apps Script Web App URL</label><input id="f_url" value="${esc(syncUrl)}" placeholder="https://script.google.com/macros/s/…/exec">
    <label>存取鑰匙</label><input id="f_key" value="${esc(accessKey)}" placeholder="分享連結 #k= 後面的鑰匙" autocomplete="off">
