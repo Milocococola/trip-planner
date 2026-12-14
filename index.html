@@ -873,7 +873,7 @@ function photoFieldHtml(kind,label){
    <div class="photo-preview" id="photoPrev_${kind}"><img alt="照片預覽"></div>
    <div class="ocr-status" id="photoStatus_${kind}"></div>
    <div class="ocr-original" id="photoOriginal_${kind}"></div>
-   <div class="photo-note">外文會自動翻成中文：優先 AI 翻譯，未設定或失敗時用免費翻譯（只送品名文字，不送照片）</div></div>`;
+   <div class="photo-note">外文會自動翻成中文：先用免費翻譯快速帶入，AI 翻譯完成後自動更新（只送品名文字，不送照片）</div></div>`;
 }
 function photoStatus(kind,msg,warn){
   const el=document.getElementById("photoStatus_"+kind);
@@ -1043,20 +1043,14 @@ async function translateFreeToZhTw(text,sourceLang){
   if(!translated||(status&&String(status)!=="200"))throw new Error("translate-result");
   return String(translated).trim();
 }
-/* 翻譯品名：先 AI，後端未設定金鑰（no_ai_key）或 AI 任何失敗時用免費翻譯 */
+/* AI 翻譯可能要 1-2 分鐘（手機久等會 Load failed），所以不擋流程：
+   先用免費翻譯快速帶入，AI 在背景跑，完成後再自動換上（見 localizeOcrName）。 */
 function aiFailReason(e){
   const m=String(e&&e.message||e||"");
   if(m==="no_ai_key")return "後端還沒讀到 GEMINI_KEY";
   if(m==="no_sync_key")return "這台裝置還沒帶同步鑰匙，請用家人分享連結開啟";
   if(m==="unauthorized")return "同步鑰匙不正確";
   return "AI 翻譯暫時失敗（"+m+"）";
-}
-async function translateToZhTw(text,sourceLang){
-  try{
-    return {text:await translateWithAi(text),provider:"AI 翻譯"};
-  }catch(e){
-    return {text:await translateFreeToZhTw(text,sourceLang),provider:"免費翻譯，"+aiFailReason(e)};
-  }
 }
 async function testAiTranslate(){
   const out=document.getElementById("ai_test_result");
@@ -1070,20 +1064,46 @@ async function testAiTranslate(){
   }
 }
 /* 外文品名翻成繁中；依辨識文字本身判斷語言，中文為主直接用原文，
-   不呼叫翻譯。翻譯失敗回原文並標記 failed，讓使用者手改。 */
+   不呼叫翻譯。免費翻譯先快速帶入，AI 翻譯同時在背景跑：
+   回傳的 aiUpdatePromise 完成後給 {text,provider,aiOk}，
+   呼叫端確認表單還開著、欄位沒被手改才換上（見 watchAiTranslation）。
+   免費翻譯也失敗時先帶原文，AI 完成仍會換上；兩者都失敗標記 failed。 */
 async function localizeOcrName(original){
   const name=String(original||"").trim();
   const sourceLang=detectTextLang(name);
   if(!name||!sourceLang)
-    return {text:name,original:name,translated:false,failed:false,provider:""};
-  try{
-    const result=await translateToZhTw(name,sourceLang);
-    if(!result.text)throw new Error("translate-empty");
-    return {text:result.text,original:name,translated:result.text!==name,
-      failed:false,provider:result.provider};
-  }catch(e){
-    return {text:name,original:name,translated:false,failed:true,provider:""};
-  }
+    return {text:name,original:name,translated:false,failed:false,provider:"",aiUpdatePromise:null};
+  const aiPromise=translateWithAi(name)
+    .then(text=>({ok:true,text}))
+    .catch(e=>({ok:false,error:e}));
+  let freeText="";
+  try{freeText=await translateFreeToZhTw(name,sourceLang);}catch(e){}
+  const initialText=freeText||name;
+  const aiUpdatePromise=aiPromise.then(ai=>ai.ok?
+    {text:ai.text,provider:"AI 翻譯",aiOk:true}:
+    {text:initialText,provider:(freeText?"免費翻譯，":"")+aiFailReason(ai.error),aiOk:false});
+  if(freeText)
+    return {text:freeText,original:name,translated:freeText!==name,failed:false,
+      provider:"免費翻譯，AI 翻譯中…",aiPending:true,aiUpdatePromise};
+  return {text:name,original:name,translated:false,failed:false,
+    provider:"AI 翻譯中…",aiPending:true,aiUpdatePromise};
+}
+/* AI 翻譯背景完成後換上欄位：表單已關/已儲存（pendingPhoto 換掉）、
+   換了照片、或使用者已手改欄位（值不再是先帶入的結果）都不覆蓋。 */
+function watchAiTranslation(kind,pend,fieldId,localized){
+  if(!localized||!localized.aiUpdatePromise)return;
+  const expected=localized.text;
+  localized.aiUpdatePromise.then(upd=>{
+    if(!upd||pendingPhoto[kind]!==pend)return;
+    const el=document.getElementById(fieldId);
+    if(!el||el.value!==expected)return;
+    el.value=upd.text;
+    pend.originalName=localized.original;
+    photoOriginal(kind,localized.original,upd.provider);
+    photoStatus(kind,upd.aiOk?
+      "已更新為 AI 翻譯，請確認":
+      "AI 翻譯未完成，保留先帶入的結果（"+upd.provider+"），可手改",!upd.aiOk);
+  });
 }
 async function runOcr(dataUrl,onProgress,langInfo){
   const info=langInfo||ocrLangForTrip(trip());
@@ -1209,10 +1229,13 @@ async function onPhotoPicked(kind,input){
         const localized=await localizeOcrName(original);
         if(pendingPhoto[kind]!==pend)return;
         document.getElementById("f_name").value=localized.text;
+        watchAiTranslation(kind,pend,"f_name",localized);
         if(localized.provider){
           pend.originalName=localized.original;
           photoOriginal(kind,localized.original,localized.provider);
-          photoStatus(kind,localized.translated?
+          photoStatus(kind,localized.aiPending?
+            "已先帶入品名，AI 翻譯完成後會自動更新，可先修改":
+            localized.translated?
             "已用"+localized.provider+"並帶入品名，可再修改":
             "已帶入品名（"+localized.provider+"），可再修改");
         }else{
@@ -1239,10 +1262,13 @@ async function onPhotoPicked(kind,input){
         const localized=await localizeOcrName(r.title);
         if(pendingPhoto[kind]!==pend)return;
         document.getElementById("f_title").value=localized.text;
+        watchAiTranslation(kind,pend,"f_title",localized);
         if(localized.provider){
           pend.originalName=localized.original;
           photoOriginal(kind,localized.original,localized.provider);
-          titleMsg=localized.translated?
+          titleMsg=localized.aiPending?
+            "品項已先帶入，AI 翻譯完成後會自動更新":
+            localized.translated?
             "品項已用"+localized.provider+"成中文":
             "品項已帶入（"+localized.provider+"）";
         }else{
