@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>旅程規劃</title>
+<style>
+:root{--bg:#fff7ed;--card:#fff;--ink:#292524;--muted:#78716c;--accent:#f97316;--accent2:#0ea5e9;--green:#16a34a;--red:#dc2626;--line:#fed7aa;--radius:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:linear-gradient(180deg,#ffedd5,#fff7ed 240px);color:var(--ink);font-size:16px}
+header{position:sticky;top:0;z-index:20;background:rgba(255,247,237,.92);backdrop-filter:blur(8px);padding:12px 16px 8px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px}
+.sub{color:var(--muted);font-size:13px;margin-top:2px}
+main{max-width:760px;margin:0 auto;padding:14px 14px 96px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(249,115,22,.07)}
+.trip-card{cursor:pointer}
+.trip-card:active{transform:scale(.99)}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+.title{font-weight:700;font-size:17px}
+.muted{color:var(--muted);font-size:13px}
+button{font:inherit;border:0;border-radius:999px;padding:8px 14px;background:#ffedd5;color:#9a3412;cursor:pointer;font-size:14px}
+button:active{opacity:.75}
+button.primary{background:var(--accent);color:#fff;font-weight:700}
+button.blue{background:var(--accent2);color:#fff}
+button.danger{background:#fee2e2;color:var(--red)}
+button.small{padding:5px 10px;font-size:13px}
+button.icon{padding:6px 9px;background:transparent;font-size:15px}
+.fab{position:fixed;right:18px;bottom:22px;z-index:30;background:var(--accent);color:#fff;font-weight:700;padding:14px 20px;border-radius:999px;box-shadow:0 6px 18px rgba(249,115,22,.45);font-size:16px}
+.tabs{display:flex;gap:8px;margin:10px 0}
+.tabs button{flex:1;padding:10px;background:#fff;border:1px solid var(--line)}
+.tabs button.on{background:var(--accent);color:#fff;font-weight:700;border-color:var(--accent)}
+.days{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}
+.days button{white-space:nowrap;background:#fff;border:1px solid var(--line)}
+.days button.on{background:var(--accent2);color:#fff;border-color:var(--accent2);font-weight:700}
+.item{display:flex;gap:10px}
+.time{font-weight:700;color:var(--accent);min-width:52px;font-size:15px;padding-top:2px}
+.badge{display:inline-block;background:#e0f2fe;color:#0369a1;border-radius:999px;padding:1px 8px;font-size:12px;margin-left:6px}
+.warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;font-size:14px}
+.group-title{font-weight:800;margin:16px 2px 8px;font-size:16px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid #d6d3d1;border-radius:12px;background:#fff}
+textarea{min-height:64px}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
+.modal-bg.open{display:flex}
+.modal{background:#fff;width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 28px}
+@media(min-width:640px){.modal-bg{align-items:center}.modal{border-radius:20px}}
+.modal h2{margin:0 0 6px;font-size:19px}
+.actions{display:flex;gap:10px;margin-top:18px}
+.actions button{flex:1;padding:12px}
+.checks{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.checks label{display:flex;align-items:center;gap:6px;margin:0;background:#ffedd5;padding:8px 12px;border-radius:999px;color:var(--ink);font-size:14px}
+.checks input{width:auto}
+.souv{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed #fde68a}
+.souv:last-child{border-bottom:0}
+.souv input{width:22px;height:22px;accent-color:var(--green)}
+.done{text-decoration:line-through;color:var(--muted)}
+.progress{height:10px;background:#ffedd5;border-radius:999px;overflow:hidden;margin:8px 0}
+.progress div{height:100%;background:var(--green);transition:width .3s}
+.rec{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed #bae6fd}
+.rec:last-child{border-bottom:0}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.sync{font-size:12px;padding:3px 10px;border-radius:999px;background:#dcfce7;color:#166534}
+.sync.busy{background:#fef9c3;color:#854d0e}
+.sync.local{background:#e7e5e4;color:#57534e}
+.settle{font-size:15px;line-height:1.9}
+.pos{color:var(--green);font-weight:700}.neg{color:var(--red);font-weight:700}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><div class="grow"><h1 id="hdrTitle">✈️ 旅程規劃</h1><div class="sub" id="hdrSub">行程・紀念品・分帳，一家人同步看</div></div>
+  <span class="sync local" id="syncBadge">離線本機</span>
+  <button class="icon" onclick="openSettings()" title="同步設定">⚙️</button></div>
+</header>
+<main id="app"></main>
+<button class="fab" id="fab" onclick="fabAction()">＋ 新增旅程</button>
+
+<div class="modal-bg" id="modalBg"><div class="modal" id="modalBox"></div></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS_DATA="tripPlannerDataV1", LS_URL="tripPlannerSyncUrl", LS_KEY="tripPlannerAccessKey";
+
+/* ---------- 景點推薦資料 ---------- */
+const SPOTS={
+"曼谷":[
+["大皇宮＋玉佛寺","景點","老城區","泰國最壯觀的皇宮建築群，遮肩膀和膝蓋"],
+["臥佛寺 Wat Pho","景點","老城區","46公尺金色臥佛，泰式按摩發源地"],
+["鄭王廟 Wat Arun","景點","老城區","河畔白色佛塔，搭渡船5分鐘"],
+["考山路 Khaosan","夜生活","老城區","背包客天堂，酒吧小吃一條街"],
+["唐人街 Yaowarat","美食","唐人街","米其林小吃、燕窩、魚翅聚集地"],
+["嵩越路 Song Wat","文青","唐人街","老屋咖啡店與選物店，芒果糯米飯"],
+["ICONSIAM","購物","河濱","河畔豪華商場，SookSiam室內水上市場"],
+["Asiatique 河濱夜市","夜市","河濱","摩天輪、人妖秀、河畔餐廳"],
+["四面佛 Erawan Shrine","景點","市中心","香火鼎盛，有求必應"],
+["CentralWorld","購物","市中心","曼谷最大商場，聖誕裝飾有名"],
+["Siam Paragon","購物","市中心","精品百貨與水族館"],
+["Terminal 21 Asok","購物","Asok","航站主題商場，美食街便宜好吃"],
+["恰圖恰週末市集","市集","恰圖恰","世界最大週末市集，15,000攤"],
+["水門寺 Wat Paknam","景點","吞武里","69公尺金色大佛＋綠色琉璃佛塔"],
+["吞武里市場","美食","吞武里","現點現煮海鮮，河蝦螃蟹龍蝦"],
+["喬德夜市 Jodd Fairs","夜市","拉差達","火山排骨、水果西施"],
+["Rajadamnern 拳館","表演","老城區","泰拳聖地，World Series賽事"]],
+"台北":[
+["台北101","景點","信義","地標大樓，觀景台看夜景"],
+["象山步道","景點","信義","20分鐘登頂拍101全景"],
+["饒河街夜市","夜市","松山","胡椒餅、藥燉排骨"],
+["故宮博物院","博物館","士林","翠玉白菜與中華文物"],
+["士林夜市","夜市","士林","最大夜市，大餅包小餅"],
+["陽明山","自然","士林","花季、溫泉、擎天崗草原"],
+["西門町","購物","萬華","年輕人商圈，電影街"],
+["龍山寺","景點","萬華","百年古廟，艋舺老城區"],
+["迪化街","老街","大同","南北貨、布市、文青小店"],
+["九份老街","老街","新北","山城茶樓，神隱少女場景"],
+["淡水老街","老街","新北","阿給、夕陽、漁人碼頭"]],
+"東京":[
+["淺草寺","景點","淺草","雷門大燈籠，仲見世商店街"],
+["晴空塔","景點","押上","634公尺，觀景台與商場"],
+["澀谷十字路口","景點","澀谷","世界最忙路口，忠犬八公"],
+["原宿竹下通","購物","原宿","年輕潮流、可麗餅"],
+["明治神宮","景點","原宿","都市森林神社"],
+["新宿歌舞伎町","夜生活","新宿","不夜城，哥吉拉飯店"],
+["築地場外市場","美食","築地","海鮮丼、玉子燒"],
+["銀座","購物","銀座","精品大道，假日步行者天國"],
+["秋葉原","購物","秋葉原","電器與動漫聖地"],
+["上野公園","景點","上野","動物園、博物館、櫻花"],
+["台場","景點","台場","鋼彈、彩虹大橋夜景"]],
+"大阪":[
+["道頓堀","美食","難波","固力果跑跑人，章魚燒螃蟹道樂"],
+["心齋橋筋","購物","心齋橋","藥妝服飾一條街"],
+["大阪城","景點","大阪城","天守閣與護城河櫻花"],
+["黑門市場","美食","日本橋","大阪的廚房，海鮮現吃"],
+["通天閣・新世界","景點","新世界","串炸發源地，復古街區"],
+["環球影城 USJ","樂園","此花","瑪利歐世界、哈利波特"],
+["梅田藍天大廈","景點","梅田","空中庭園展望台"],
+["天神橋筋商店街","購物","天滿","日本最長商店街"]],
+"首爾":[
+["景福宮","景點","鐘路","朝鮮王宮，穿韓服免費入場"],
+["北村韓屋村","景點","鐘路","傳統韓屋巷弄"],
+["明洞","購物","明洞","美妝服飾，小吃攤"],
+["弘大","夜生活","弘大","年輕人商圈，街頭表演"],
+["廣藏市場","美食","鐘路","生章魚、綠豆煎餅、麻藥飯捲"],
+["南山首爾塔","景點","南山","愛情鎖，夜景纜車"],
+["東大門","購物","東大門","批發時裝，DDP建築"],
+["漢江公園","自然","漢江","野餐、炸雞配啤酒"],
+["聖水洞","文青","聖水","咖啡店與快閃店熱區"]],
+"香港":[
+["維多利亞港","景點","尖沙咀","幻彩詠香江燈光秀"],
+["太平山頂","景點","山頂","纜車上山看百萬夜景"],
+["尖沙咀海港城","購物","尖沙咀","海港購物中心"],
+["旺角女人街","市集","旺角","平價服飾小物市集"],
+["廟街夜市","夜市","油麻地","煲仔飯、大排檔"],
+["中環半山扶梯","景點","中環","世界最長戶外扶梯"],
+["大澳漁村","老街","大嶼山","棚屋、蝦醬、沙翁"],
+["迪士尼樂園","樂園","大嶼山","香港迪士尼"]],
+"新加坡":[
+["濱海灣金沙","景點","濱海灣","無邊際泳池，燈光水舞秀"],
+["魚尾獅公園","景點","濱海灣","新加坡地標"],
+["濱海灣花園","景點","濱海灣","超級樹與雲霧林"],
+["牛車水","美食","牛車水","唐人街，海南雞飯"],
+["小印度","景點","小印度","色彩繽紛的印度街區"],
+["烏節路","購物","烏節","購物大道"],
+["聖淘沙","樂園","聖淘沙","環球影城、海灘"],
+["老巴剎 Lau Pa Sat","美食","市中心","沙嗲街，維多利亞建築市場"]]
+};
+
+/* ---------- 曼谷範例資料 ---------- */
+function seedData(){
+ const m=[["我"],["爸爸"],["媽媽"],["弟弟"]].map(x=>({id:uid(),name:x[0]}));
+ const it=(date,time,title,place,note)=>({id:uid(),date,time,title,place:place||"",note:note||""});
+ const items=[
+  it("2026-12-22","10:30","機場接送","三重 → 桃園機場","和運接送"),
+  it("2026-12-22","12:00","領泰銖現鈔","桃園機場二航廈兆豐分行","帶身分證或護照本人領取"),
+  it("2026-12-22","13:25","星宇 JX745 台北 → 曼谷","桃園機場","16:30 抵達蘇凡納布機場"),
+  it("2026-12-22","18:30","抵達飯店入住","Shama Lakeview Asoke Bangkok","週二尖峰塞車，時間抓寬"),
+  it("2026-12-22","19:30","Savoey 晚餐","Terminal 21 五樓","咖哩蟹，不訂位直接去"),
+  it("2026-12-22","21:00","飯店附近按腳 1 小時","","太累就跳過"),
+  it("2026-12-23","08:00","叫車出發","",""),
+  it("2026-12-23","08:30","大皇宮＋玉佛寺","老城區","門票500泰銖，遮肩膀和膝蓋"),
+  it("2026-12-23","11:00","臥佛寺 Wat Pho","","門票300泰銖"),
+  it("2026-12-23","12:30","河邊午餐看鄭王廟","",""),
+  it("2026-12-23","14:00","渡船到鄭王廟 Wat Arun","","門票200泰銖，爸媽地面逛"),
+  it("2026-12-23","15:00","河畔冷氣咖啡廳休息","Tha Tien 碼頭周邊","約40分鐘避高溫"),
+  it("2026-12-23","16:30","叫車前往 Asiatique","","約22分鐘"),
+  it("2026-12-23","17:00","Asiatique 河濱夜市","Asiatique","逛夜市、摩天輪拍照"),
+  it("2026-12-23","18:45","Calypso 換票","Asiatique Warehouse 3","提前30分鐘到場"),
+  it("2026-12-23","19:15","Calypso Cabaret 人妖秀","Asiatique Warehouse 3","門票待訂，約1小時"),
+  it("2026-12-23","20:15","夜市晚餐","","21:30回飯店早休息"),
+  it("2026-12-24","07:20","飯店出發","","步行到MRT Sukhumvit，搭3站"),
+  it("2026-12-24","08:00","KKday 大城一日團集合","MRT泰國文化中心站1號出口","門票與午餐自費，待訂"),
+  it("2026-12-24","09:00","邦芭茵夏宮 → 崖差蒙空寺","",""),
+  it("2026-12-24","12:00","午餐自理","",""),
+  it("2026-12-24","13:00","柴瓦塔那蘭寺 → 瑪哈泰寺","","樹中佛頭"),
+  it("2026-12-24","15:30","帕席桑佩寺 → 洛迦亞蘇塔寺","","臥佛"),
+  it("2026-12-24","18:00","喬德夜市晚餐","Jodd Fairs Ratchada","火山排骨，MRT回飯店"),
+  it("2026-12-25","09:30","四面佛參拜","Erawan Shrine",""),
+  it("2026-12-25","10:30","CentralWorld 聖誕裝飾","CentralWorld","Proad香蘭椰子可麗餅"),
+  it("2026-12-25","12:30","Siam Paragon 輕食午餐","Siam Paragon","下午吃海鮮，午餐輕一點"),
+  it("2026-12-25","13:40","出發前往水門寺","","BTS到Wutthakat轉計程車；13:50 JX742線上報到"),
+  it("2026-12-25","14:30","水門寺 Wat Paknam","","69公尺金色大佛，免費"),
+  it("2026-12-25","15:45","叫車前往吞武里市場","","約19分鐘"),
+  it("2026-12-25","16:15","吞武里海鮮大餐","Thonburi Market Place","河蝦、螃蟹、龍蝦"),
+  it("2026-12-25","17:30","離開回 Asok","","週五尖峰抓50-60分鐘"),
+  it("2026-12-25","19:30","Terminal 21 聖誕燈＋甜點","Terminal 21",""),
+  it("2026-12-26","09:00","恰圖恰週末市集","","早去比較不熱，逛到11:30"),
+  it("2026-12-26","11:30","叫車前往 ICONSIAM","","約35分鐘"),
+  it("2026-12-26","12:15","ICONSIAM 午餐＋逛街","ICONSIAM SookSiam","有冷氣讓爸媽休息，到15:00"),
+  it("2026-12-26","15:30","嵩越路 Song Wat","Song Wat Road","老屋咖啡，芒果糯米飯"),
+  it("2026-12-26","16:45","唐人街提早晚餐","Yaowarat","米其林小吃和燕窩"),
+  it("2026-12-26","17:45","叫車前往 Rajadamnern 拳館","","約11分鐘，帶護照換票"),
+  it("2026-12-26","19:00","泰拳 World Series 81週年賽","Rajadamnern Stadium","門票待訂，Leo區早點進場"),
+  it("2026-12-26","22:15","回飯店整理行李","",""),
+  it("2026-12-27","10:30","離開飯店前往機場","","退房最晚12:00，不要拖"),
+  it("2026-12-27","13:45","星宇 JX742 曼谷 → 台北","蘇凡納布機場","18:25抵達桃園"),
+  it("2026-12-27","18:25","機場接送回三重","桃園機場","")
+ ];
+ const sv=(place,name)=>({id:uid(),place,name,bought:false});
+ const souvenirs=[
+  sv("Big C Rajdamri（12/25）","ChaTraMue 手標泰式茶"),sv("Big C Rajdamri（12/25）","Doi Kham 皇家芒果乾"),
+  sv("Big C Rajdamri（12/25）","Tao Kae Noi 小老闆海苔"),sv("Big C Rajdamri（12/25）","Koh-Kae 大哥花生"),
+  sv("Big C Rajdamri（12/25）","MAMA 冬蔭功泡麵"),sv("Big C Rajdamri（12/25）","泰國限定 Lay's / Pretz"),
+  sv("Big C Rajdamri（12/25）","皇家蜂蜜"),sv("Big C Rajdamri（12/25）","咖哩醬包"),
+  sv("Big C Rajdamri（12/25）","五塔標行軍散（藥局區）"),
+  sv("7-Eleven","青草膏"),sv("7-Eleven","鼻通棒"),sv("7-Eleven","蛇牌爽身粉"),
+  sv("7-Eleven","Mistine 彩妝"),sv("7-Eleven","Bio 護髮"),
+  sv("恰圖恰市集（12/26）","手工皂"),sv("恰圖恰市集（12/26）","大象褲"),
+  sv("恰圖恰市集（12/26）","木雕"),sv("恰圖恰市集（12/26）","陶瓷"),sv("恰圖恰市集（12/26）","藤編包"),
+  sv("ICONSIAM SookSiam（12/26）","各地特色零食禮盒"),sv("ICONSIAM SookSiam（12/26）","NaRaYa 包"),
+  sv("ICONSIAM SookSiam（12/26）","Jim Thompson 絲巾小物"),
+  sv("唐人街（12/26）","NaRaYa 旗艦店")
+ ];
+ return {trips:[{id:uid(),name:"曼谷家庭旅行",dest:"曼谷",start:"2026-12-22",end:"2026-12-27",
+   members:m,fxName:"泰銖",fxRate:1,items,souvenirs,expenses:[],
+   warn:"⚠️ 肉乾、肉鬆等肉製品不可帶回台灣（非洲豬瘟疫區，初犯罰 NT$200,000）。購物滿 2,000 泰銖可退稅。"}]};
+}
+
+/* ---------- 狀態與同步 ---------- */
+let state=null, syncUrl=localStorage.getItem(LS_URL)||"https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
+/* 存取鑰匙只放在分享連結的 #k= 後面（不會送到 GitHub），開啟後記在這台裝置。
+   公開原始碼裡沒有鑰匙，外人就算看到同步網址也讀寫不了。 */
+let accessKey=(location.hash.match(/[#&]k=([^&]+)/)||[])[1]||localStorage.getItem(LS_KEY)||"";
+try{accessKey=decodeURIComponent(accessKey);}catch(e){}
+if(accessKey)localStorage.setItem(LS_KEY,accessKey);
+let view={tripId:null,tab:"items",day:null};
+let saveTimer=null;
+
+function setSync(mode,text){const b=$("#syncBadge");b.className="sync "+mode;b.textContent=text;}
+function saveLocal(){localStorage.setItem(LS_DATA,JSON.stringify(state));}
+function save(){
+  saveLocal();
+  if(!syncUrl){setSync("local","離線本機");return;}
+  if(!accessKey){setSync("busy","需要家人分享連結");return;}
+  setSync("busy","同步中…");
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    try{
+      const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:accessKey,data:state})});
+      if(!r.ok)throw new Error(r.status);
+      const res=await r.json();
+      if(!res||res.ok!==true)throw new Error(res&&res.error||"sync");
+      setSync("","已同步 ✓");
+    }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":"同步失敗，稍後重試");}
+  },800);
+}
+async function loadRemote(){
+  if(!syncUrl){setSync("local","離線本機");return;}
+  if(!accessKey){setSync("busy","需要家人分享連結");return;}
+  setSync("busy","同步中…");
+  try{
+    const r=await fetch(syncUrl+(syncUrl.includes("?")?"&":"?")+"k="+encodeURIComponent(accessKey));
+    if(!r.ok)throw new Error(r.status);
+    const data=await r.json();
+    if(data&&data.ok===false)throw new Error(data.error||"sync");
+    if(data&&Array.isArray(data.trips)&&data.trips.length){state=data;saveLocal();render();}
+    else{save();} // 遠端空的，把本機資料推上去
+    setSync("","已同步 ✓");
+  }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":"連不上同步，使用本機資料");}
+}
+function init(){
+  try{state=JSON.parse(localStorage.getItem(LS_DATA));}catch(e){state=null;}
+  if(!state||!Array.isArray(state.trips)){state=seedData();saveLocal();}
+  render();loadRemote();
+}
+const trip=()=>state.trips.find(t=>t.id===view.tripId);
+function datesOf(t){
+  const out=[];let d=new Date(t.start+"T00:00:00");const end=new Date(t.end+"T00:00:00");
+  while(d<=end&&out.length<60){out.push(d.toISOString().slice(0,10));d.setDate(d.getDate()+1);}
+  return out.length?out:[t.start];
+}
+const fmtDay=s=>{const d=new Date(s+"T00:00:00");return (d.getMonth()+1)+"/"+d.getDate()+"（"+"日一二三四五六"[d.getDay()]+"）";};
+
+/* ---------- 畫面 ---------- */
+function render(){
+  const t=trip();
+  $("#hdrTitle").textContent=t?("✈️ "+t.name):"✈️ 旅程規劃";
+  $("#hdrSub").textContent=t?(t.dest+"・"+t.start+" ～ "+t.end):"行程・紀念品・分帳，一家人同步看";
+  $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":"＋ 新增支出"):"＋ 新增旅程";
+  $("#app").innerHTML=t?tripHtml(t):listHtml();
+}
+function listHtml(){
+  if(!state.trips.length)return `<div class="empty">還沒有旅程，點右下角新增第一趟吧！</div>`;
+  return state.trips.map(t=>`
+   <div class="card trip-card" onclick="openTrip('${t.id}')">
+     <div class="row"><div class="grow">
+       <div class="title">${esc(t.name)}</div>
+       <div class="muted">📍 ${esc(t.dest)}・${t.start} ～ ${t.end}・${t.members.length} 人</div>
+     </div>
+     <button class="small" onclick="event.stopPropagation();editTrip('${t.id}')">編輯</button>
+     <button class="small danger" onclick="event.stopPropagation();delTrip('${t.id}')">刪除</button>
+     <span>›</span></div>
+   </div>`).join("");
+}
+function tripHtml(t){
+  const tabs=[["items","🗓 行程"],["souv","🎁 紀念品"],["split","💰 分帳"]];
+  let h=`<button class="small" onclick="view.tripId=null;render()">← 全部旅程</button>
+   <div class="tabs">${tabs.map(x=>`<button class="${view.tab===x[0]?"on":""}" onclick="view.tab='${x[0]}';render()">${x[1]}</button>`).join("")}</div>`;
+  if(view.tab==="items")h+=itemsHtml(t);
+  else if(view.tab==="souv")h+=souvHtml(t);
+  else h+=splitHtml(t);
+  return h;
+}
+function itemsHtml(t){
+  const days=datesOf(t);
+  if(!view.day||!days.includes(view.day))view.day=days[0];
+  let h=`<div class="days">${days.map(d=>`<button class="${d===view.day?"on":""}" onclick="view.day='${d}';render()">${fmtDay(d)}</button>`).join("")}</div>`;
+  const list=t.items.filter(i=>i.date===view.day);
+  if(!list.length)h+=`<div class="empty">這天還沒有行程，點右下角新增，或看看下方推薦景點 👇</div>`;
+  h+=list.map((i,idx)=>`
+   <div class="card"><div class="item">
+     <div class="time">${esc(i.time||"--:--")}</div>
+     <div class="grow"><div class="title" style="font-size:16px">${esc(i.title)}</div>
+       ${i.place?`<div class="muted">📍 ${esc(i.place)}</div>`:""}
+       ${i.note?`<div class="muted">${esc(i.note)}</div>`:""}</div>
+     <div>
+       <button class="icon" onclick="moveItem('${i.id}',-1)" ${idx===0?"disabled style=opacity:.3":""}>⬆</button>
+       <button class="icon" onclick="moveItem('${i.id}',1)" ${idx===list.length-1?"disabled style=opacity:.3":""}>⬇</button><br>
+       <button class="icon" onclick="editItem('${i.id}')">✏️</button>
+       <button class="icon" onclick="delItem('${i.id}')">🗑</button>
+     </div></div></div>`).join("");
+  h+=recHtml(t);
+  return h;
+}
+function recHtml(t){
+  const city=Object.keys(SPOTS).find(c=>t.dest.includes(c))||"";
+  const spots=city?SPOTS[city]:[];
+  if(!spots.length)return "";
+  const todayPlaces=t.items.filter(i=>i.date===view.day).map(i=>i.title+i.place).join(" ");
+  const areas=[...new Set(spots.filter(s=>todayPlaces.includes(s[0].split(" ")[0])).map(s=>s[2]))];
+  const near=spots.filter(s=>areas.includes(s[2])&&!todayPlaces.includes(s[0].split(" ")[0]));
+  const rest=spots.filter(s=>!near.includes(s)&&!todayPlaces.includes(s[0].split(" ")[0]));
+  const row=s=>`<div class="rec"><div class="grow"><b>${esc(s[0])}</b><span class="badge">${esc(s[1])}・${esc(s[2])}</span>
+     <div class="muted">${esc(s[3])}</div></div>
+     <button class="small blue" onclick="addSpot('${esc(s[0])}','${esc(s[2])}')">＋ 加入</button></div>`;
+  let h=`<div class="group-title">🌟 ${city}推薦景點（點一下加入 ${fmtDay(view.day)}）</div><div class="card">`;
+  if(near.length)h+=`<div class="muted" style="margin-bottom:4px">📍 和今天行程同區域（${areas.join("、")}）附近：</div>`+near.map(row).join("");
+  h+=rest.slice(0,8).map(row).join("")+`</div>`;
+  return h;
+}
+function souvHtml(t){
+  const total=t.souvenirs.length,done=t.souvenirs.filter(s=>s.bought).length;
+  let h=t.warn?`<div class="warn">${esc(t.warn)}</div>`:"";
+  h+=`<div class="card"><b>購買進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div></div>`;
+  const groups={};
+  t.souvenirs.forEach(s=>{(groups[s.place]=groups[s.place]||[]).push(s);});
+  for(const g of Object.keys(groups)){
+    h+=`<div class="group-title">🛍 ${esc(g)}</div><div class="card">`+groups[g].map(s=>`
+      <div class="souv"><input type="checkbox" ${s.bought?"checked":""} onchange="toggleSouv('${s.id}')">
+      <span class="grow ${s.bought?"done":""}">${esc(s.name)}</span>
+      <button class="icon" onclick="delSouv('${s.id}')">🗑</button></div>`).join("")+`</div>`;
+  }
+  if(!total)h+=`<div class="empty">還沒有紀念品清單</div>`;
+  return h;
+}
+function splitHtml(t){
+  const bal={};t.members.forEach(m=>bal[m.id]=0);
+  const toTWD=e=>e.currency==="FX"?e.amount*(+t.fxRate||1):e.amount;
+  t.expenses.forEach(e=>{
+    const v=toTWD(e);if(bal[e.payer]!==undefined)bal[e.payer]+=v;
+    const sh=e.sharers.filter(id=>bal[id]!==undefined);
+    if(sh.length)sh.forEach(id=>bal[id]-=v/sh.length);
+  });
+  // 最少轉帳
+  const debtors=t.members.filter(m=>bal[m.id]<-0.5).map(m=>({name:m.name,amt:-bal[m.id]}));
+  const creditors=t.members.filter(m=>bal[m.id]>0.5).map(m=>({name:m.name,amt:bal[m.id]}));
+  const transfers=[];
+  let di=0,ci=0;
+  while(di<debtors.length&&ci<creditors.length){
+    const pay=Math.min(debtors[di].amt,creditors[ci].amt);
+    transfers.push(`${debtors[di].name} → ${creditors[ci].name}：NT$${Math.round(pay).toLocaleString()}`);
+    debtors[di].amt-=pay;creditors[ci].amt-=pay;
+    if(debtors[di].amt<0.5)di++;if(creditors[ci].amt<0.5)ci++;
+  }
+  const name=id=>(t.members.find(m=>m.id===id)||{}).name||"?";
+  let h=`<div class="card"><div class="row"><b class="grow">成員</b>
+    <button class="small" onclick="editMembers()">管理成員</button></div>
+    <div class="muted" style="margin-top:6px">${t.members.map(m=>esc(m.name)).join("、")}</div>
+    <div class="row" style="margin-top:10px"><span class="muted grow">外幣：${esc(t.fxName)}，匯率 1 ${esc(t.fxName)} = NT$${t.fxRate}</span>
+    <button class="small" onclick="editFx()">設定匯率</button></div></div>`;
+  h+=`<div class="card"><b>結算（台幣）</b><div class="settle">`+
+    t.members.map(m=>`${esc(m.name)}：<span class="${bal[m.id]>=0?"pos":"neg"}">${bal[m.id]>=0?"應收":"應付"} NT$${Math.round(Math.abs(bal[m.id])).toLocaleString()}</span>`).join("<br>")+
+    (transfers.length?`<hr style="border:0;border-top:1px dashed #fed7aa"><b>轉帳建議</b><br>`+transfers.join("<br>"):`<br><span class="muted">目前不用轉帳 🎉</span>`)+
+    `</div></div>`;
+  h+=`<div class="group-title">支出明細</div>`;
+  if(!t.expenses.length)h+=`<div class="empty">還沒有支出，點右下角新增</div>`;
+  h+=t.expenses.slice().reverse().map(e=>`
+   <div class="card"><div class="row"><div class="grow">
+     <div class="title" style="font-size:16px">${esc(e.title)}</div>
+     <div class="muted">${esc(name(e.payer))} 付・分給 ${e.sharers.map(name).map(esc).join("、")}</div></div>
+     <div style="text-align:right"><b>${e.currency==="FX"?esc(t.fxName)+" ":"NT$"}${(+e.amount).toLocaleString()}</b>
+     ${e.currency==="FX"?`<div class="muted">≈ NT$${Math.round(toTWD(e)).toLocaleString()}</div>`:""}</div>
+     <button class="icon" onclick="delExpense('${e.id}')">🗑</button></div></div>`).join("");
+  return h;
+}
+/* ---------- 操作 ---------- */
+function openTrip(id){view.tripId=id;view.tab="items";view.day=null;render();window.scrollTo(0,0);}
+function fabAction(){
+  const t=trip();
+  if(!t)editTrip(null);
+  else if(view.tab==="items")editItem(null);
+  else if(view.tab==="souv")addSouv();
+  else addExpense();
+}
+function openModal(html){$("#modalBox").innerHTML=html;$("#modalBg").classList.add("open");}
+function closeModal(){$("#modalBg").classList.remove("open");}
+$("#modalBg").addEventListener("click",e=>{if(e.target.id==="modalBg")closeModal();});
+const val=id=>document.getElementById(id).value.trim();
+
+function editTrip(id){
+  const t=id?state.trips.find(x=>x.id===id):{name:"",dest:"",start:new Date().toISOString().slice(0,10),end:new Date().toISOString().slice(0,10)};
+  openModal(`<h2>${id?"編輯":"新增"}旅程</h2>
+   <label>旅程名稱</label><input id="f_name" value="${esc(t.name)}" placeholder="例：東京五日遊">
+   <label>目的地（填城市名會自動推薦景點：曼谷/台北/東京/大阪/首爾/香港/新加坡）</label><input id="f_dest" value="${esc(t.dest)}">
+   <div class="grid2"><div><label>開始日期</label><input id="f_start" type="date" value="${t.start}"></div>
+   <div><label>結束日期</label><input id="f_end" type="date" value="${t.end}"></div></div>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="saveTrip('${id||""}')">儲存</button></div>`);
+}
+function saveTrip(id){
+  const name=val("f_name"),dest=val("f_dest"),start=val("f_start"),end=val("f_end");
+  if(!name||!start||!end||end<start){alert("請填名稱與正確日期");return;}
+  if(id){Object.assign(state.trips.find(x=>x.id===id),{name,dest,start,end});}
+  else state.trips.push({id:uid(),name,dest,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],warn:""});
+  closeModal();save();render();
+}
+function delTrip(id){
+  const t=state.trips.find(x=>x.id===id);
+  if(!confirm(`確定刪除「${t.name}」？行程與分帳都會一起刪掉。`))return;
+  state.trips=state.trips.filter(x=>x.id!==id);save();render();
+}
+function editItem(id){
+  const t=trip();const i=id?t.items.find(x=>x.id===id):{date:view.day,time:"",title:"",place:"",note:""};
+  const city=Object.keys(SPOTS).find(c=>t.dest.includes(c));
+  openModal(`<h2>${id?"編輯":"新增"}行程</h2>
+   <div class="grid2"><div><label>日期</label><input id="f_date" type="date" value="${i.date}"></div>
+   <div><label>時間</label><input id="f_time" type="time" value="${esc(i.time)}"></div></div>
+   <label>標題</label><input id="f_title" value="${esc(i.title)}" placeholder="例：大皇宮" oninput="recFilter(this.value)">
+   <label>地點</label><input id="f_place" value="${esc(i.place)}">
+   <label>備註</label><textarea id="f_note">${esc(i.note)}</textarea>
+   ${city?`<div class="group-title">🌟 ${city}景點推薦（點一下帶入）</div><div id="recList"></div>`:""}
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="saveItem('${id||""}')">儲存</button></div>`);
+  if(city)recFilter("");
+}
+function recFilter(kw){
+  const t=trip();const city=Object.keys(SPOTS).find(c=>t.dest.includes(c));if(!city)return;
+  const dayItems=t.items.filter(i=>i.date===view.day);
+  const areas=[...new Set(SPOTS[city].filter(s=>dayItems.some(i=>(i.title+i.place).includes(s[0].split(" ")[0]))).map(s=>s[2]))];
+  let list=SPOTS[city].filter(s=>!kw||(s[0]+s[1]+s[2]+s[3]).includes(kw));
+  list.sort((a,b)=>(areas.includes(b[2])?1:0)-(areas.includes(a[2])?1:0));
+  $("#recList").innerHTML=list.slice(0,10).map(s=>`
+    <div class="rec"><div class="grow"><b>${esc(s[0])}</b><span class="badge">${esc(s[1])}・${esc(s[2])}${areas.includes(s[2])?"・附近":""}</span>
+    <div class="muted">${esc(s[3])}</div></div>
+    <button class="small blue" onclick="document.getElementById('f_title').value='${esc(s[0])}';document.getElementById('f_place').value='${esc(s[2])}'">帶入</button></div>`).join("")||`<div class="muted">沒有符合的景點</div>`;
+}
+function saveItem(id){
+  const t=trip();const data={date:val("f_date"),time:val("f_time"),title:val("f_title"),place:val("f_place"),note:val("f_note")};
+  if(!data.title||!data.date){alert("請填標題與日期");return;}
+  if(id)Object.assign(t.items.find(x=>x.id===id),data);
+  else t.items.push({id:uid(),...data});
+  view.day=data.date;closeModal();save();render();
+}
+function delItem(id){if(!confirm("刪除這個行程？"))return;const t=trip();t.items=t.items.filter(x=>x.id!==id);save();render();}
+function moveItem(id,dir){
+  const t=trip();const dayList=t.items.filter(i=>i.date===view.day);
+  const idx=dayList.findIndex(i=>i.id===id);const other=dayList[idx+dir];if(!other)return;
+  const a=t.items.indexOf(dayList[idx]),b=t.items.indexOf(other);
+  [t.items[a],t.items[b]]=[t.items[b],t.items[a]];save();render();
+}
+function addSpot(name,area){
+  const t=trip();
+  t.items.push({id:uid(),date:view.day,time:"",title:name,place:area,note:""});
+  save();render();
+}
+function addSouv(){
+  openModal(`<h2>新增紀念品</h2>
+   <label>名稱</label><input id="f_name" placeholder="例：芒果乾">
+   <label>購買場所（分組）</label><input id="f_place" placeholder="例：Big C">
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="saveSouv()">新增</button></div>`);
+}
+function saveSouv(){
+  if(!val("f_name")){alert("請填名稱");return;}
+  trip().souvenirs.push({id:uid(),name:val("f_name"),place:val("f_place")||"其他",bought:false});
+  closeModal();save();render();
+}
+function toggleSouv(id){const s=trip().souvenirs.find(x=>x.id===id);s.bought=!s.bought;save();render();}
+function delSouv(id){const t=trip();t.souvenirs=t.souvenirs.filter(x=>x.id!==id);save();render();}
+function editMembers(){
+  const t=trip();
+  openModal(`<h2>管理成員</h2>`+t.members.map(m=>`
+    <div class="row" style="margin-top:10px"><input class="grow" id="mem_${m.id}" value="${esc(m.name)}">
+    <button class="small danger" onclick="delMember('${m.id}')">刪除</button></div>`).join("")+`
+    <label>新增成員</label><div class="row"><input class="grow" id="mem_new" placeholder="名字">
+    <button class="small blue" onclick="addMember()">新增</button></div>
+    <div class="actions"><button class="primary" onclick="saveMembers()">儲存名字</button></div>`);
+}
+function saveMembers(){trip().members.forEach(m=>{const v=val("mem_"+m.id);if(v)m.name=v;});closeModal();save();render();}
+function addMember(){const v=val("mem_new");if(!v)return;trip().members.push({id:uid(),name:v});save();editMembers();render();}
+function delMember(id){
+  const t=trip();
+  if(t.expenses.some(e=>e.payer===id||e.sharers.includes(id))){alert("這位成員已有支出紀錄，不能刪除");return;}
+  t.members=t.members.filter(m=>m.id!==id);save();editMembers();render();
+}
+function editFx(){
+  const t=trip();
+  openModal(`<h2>外幣設定</h2>
+   <label>外幣名稱</label><input id="f_fxname" value="${esc(t.fxName)}" placeholder="例：泰銖 / 日圓">
+   <label>匯率（1 外幣 = 多少台幣）</label><input id="f_fxrate" type="number" step="0.0001" value="${t.fxRate}">
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="saveFx()">儲存</button></div>`);
+}
+function saveFx(){const t=trip();t.fxName=val("f_fxname")||"外幣";t.fxRate=parseFloat(val("f_fxrate"))||1;closeModal();save();render();}
+function addExpense(){
+  const t=trip();
+  openModal(`<h2>新增支出</h2>
+   <label>項目</label><input id="f_title" placeholder="例：晚餐">
+   <div class="grid2"><div><label>金額</label><input id="f_amount" type="number" inputmode="decimal" placeholder="0"></div>
+   <div><label>幣別</label><select id="f_currency"><option value="FX">${esc(t.fxName)}</option><option value="TWD">台幣</option></select></div></div>
+   <label>誰付的</label><select id="f_payer">${t.members.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join("")}</select>
+   <label>分給誰（均分）</label><div class="checks">${t.members.map(m=>`<label><input type="checkbox" class="sharer" value="${m.id}" checked>${esc(m.name)}</label>`).join("")}</div>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="saveExpense()">新增</button></div>`);
+}
+function saveExpense(){
+  const amount=parseFloat(val("f_amount"));
+  const sharers=[...document.querySelectorAll(".sharer:checked")].map(x=>x.value);
+  if(!val("f_title")||!(amount>0)||!sharers.length){alert("請填項目、金額，並至少選一位分攤者");return;}
+  trip().expenses.push({id:uid(),title:val("f_title"),amount,currency:val("f_currency"),payer:val("f_payer"),sharers});
+  closeModal();save();render();
+}
+function delExpense(id){if(!confirm("刪除這筆支出？"))return;const t=trip();t.expenses=t.expenses.filter(x=>x.id!==id);save();render();}
+function openSettings(){
+  openModal(`<h2>⚙️ 同步設定</h2>
+   <p class="muted">用家人分享連結（網址後面有 #k=鑰匙）開啟就會自動同步，不用設定。鑰匙只存在分享連結和這台裝置，不在公開程式碼裡。部署方法見 README。</p>
+   <label>Apps Script Web App URL</label><input id="f_url" value="${esc(syncUrl)}" placeholder="https://script.google.com/macros/s/…/exec">
+   <label>存取鑰匙</label><input id="f_key" value="${esc(accessKey)}" placeholder="分享連結 #k= 後面的鑰匙" autocomplete="off">
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="saveSettings()">儲存並同步</button></div>
+   <div class="actions"><button onclick="exportData()">匯出資料 JSON</button>
+   <button class="danger" onclick="resetData()">清除本機資料</button></div>`);
+}
+async function saveSettings(){
+  syncUrl=val("f_url");localStorage.setItem(LS_URL,syncUrl);
+  accessKey=val("f_key");if(accessKey)localStorage.setItem(LS_KEY,accessKey);else localStorage.removeItem(LS_KEY);
+  closeModal();
+  if(syncUrl)await loadRemote();else setSync("local","離線本機");
+  render();
+}
+function exportData(){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));
+  a.download="trip-planner-data.json";a.click();
+}
+function resetData(){
+  if(!confirm("清除這台裝置的資料並回到曼谷範例？（Sheet 上的資料不受影響）"))return;
+  localStorage.removeItem(LS_DATA);state=seedData();saveLocal();view={tripId:null,tab:"items",day:null};closeModal();render();
+}
+init();
+</script>
+</body>
+</html>
