@@ -95,7 +95,7 @@ nav.tabs .tabBadge{position:absolute;top:1px;left:50%;transform:translateX(-38%)
 .totals div{flex:1;background:#fffdf8;border:1px solid var(--border);border-radius:12px;padding:10px 4px}
 .totals .lab{font-size:12.5px;color:var(--muted);font-weight:700}
 .totals .val{font-size:17px;font-weight:900}
-.search{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:12px;font-size:16px;margin-bottom:12px;background:#fff;color:var(--ink)}
+.search{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--border);border-radius:12px;font-size:16px;margin-bottom:12px;background:#fff;color:var(--ink)}
 .dayHead{font-weight:900;margin:14px 2px 7px;font-size:15px;color:var(--teal)}
 .pieWrap{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .pieWrap svg{flex:1 1 300px;width:100%;max-width:390px;height:auto;margin:0 auto}
@@ -319,6 +319,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 .catPick{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 10px}
 .catPick button{border:1px solid #333;background:#242426;color:#c7c7cc;border-radius:999px;padding:8px 14px;font-size:14.5px;font-weight:700;cursor:pointer}
 .catPick button.on{background:#00b8a9;color:#00332e;border-color:#00b8a9}
+input,select,textarea{font-size:16px!important}
 </style>
 </head>
 <body>
@@ -336,7 +337,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v20 2026-12-16";
+const VERSION="v21 2026-12-16";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -1349,7 +1350,7 @@ function searchMatches(e,keywords){
     e.type==="income"?"收入":"支出"].filter(x=>x!=null&&x!=="").join(" ").toLowerCase();
   return keywords.every(k=>hay.includes(k));
 }
-function searchHtml(){
+function searchResultsHtml(){
   const q=view.search.trim();
   const keywords=q.toLowerCase().split(/\s+/).filter(Boolean);
   let results=[];
@@ -1364,14 +1365,28 @@ function searchHtml(){
   if(!keywords.length)body='<div class="empty">輸入關鍵字搜尋全部紀錄<br>金額、備註、類別、店家、日期都可以<br>多個關鍵字用空格分開，全部都要符合</div>';
   else if(!results.length)body='<div class="empty">找不到符合「'+esc(q)+'」的紀錄</div>';
   else body=shown.map(entryHtml).join("")+
-    (results.length>shown.length?`<button class="btn ghost wide" onclick="view.searchLimit+=200;render()">顯示更多（已顯示 ${shown.length} / ${results.length} 筆）</button>`:"");
+    (results.length>shown.length?`<button class="btn ghost wide" onclick="view.searchLimit+=200;updateSearchResults()">顯示更多（已顯示 ${shown.length} / ${results.length} 筆）</button>`:"");
+  return (keywords.length?`<div class="searchSummary">共 <b>${results.length}</b> 筆・支出合計 <b style="color:var(--coral)">${fmt(exp)}</b>・收入合計 <b style="color:var(--blue)">${fmt(inc)}</b></div>`:"")+body;
+}
+function updateSearchResults(){
+  const box=document.getElementById("searchResults");
+  if(box)box.innerHTML=searchResultsHtml();
+}
+let searchComposing=false;
+function searchInput(el,ev){
+  view.search=el.value;view.searchLimit=200;
+  if(searchComposing||(ev&&ev.isComposing))return; // 中文組字中不重繪，保住 IME
+  updateSearchResults(); // 只更新結果區，不重建輸入框
+}
+function searchHtml(){
   return `<div class="card">
     <div class="searchHead"><h2>🔍 搜尋</h2>
       <button class="btn ghost" onclick="view.search='';view.searchLimit=200;render()">清除</button></div>
-    <input class="search" type="search" placeholder="金額、備註、類別、店家、日期…" value="${esc(view.search)}"
-      oninput="view.search=this.value;view.searchLimit=200;render();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)">
-    ${keywords.length?`<div class="searchSummary">共 <b>${results.length}</b> 筆・支出合計 <b style="color:var(--coral)">${fmt(exp)}</b>・收入合計 <b style="color:var(--blue)">${fmt(inc)}</b></div>`:""}
-    ${body}
+    <input class="search" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" placeholder="金額、備註、類別、店家、日期…" value="${esc(view.search)}"
+      oncompositionstart="searchComposing=true"
+      oncompositionend="searchComposing=false;searchInput(this,event)"
+      oninput="searchInput(this,event)">
+    <div id="searchResults">${searchResultsHtml()}</div>
   </div>`;
 }
 
