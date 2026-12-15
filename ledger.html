@@ -92,7 +92,9 @@ nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
 .search{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:12px;font-size:16px;margin-bottom:12px;background:#fff;color:var(--ink)}
 .dayHead{font-weight:900;margin:14px 2px 7px;font-size:15px;color:var(--teal)}
 .pieWrap{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.pieWrap svg{flex:0 0 190px}
+.pieWrap svg{flex:1 1 300px;width:100%;max-width:390px;height:auto;margin:0 auto}
+.pieLabel{cursor:pointer}
+.pieLabel text{paint-order:stroke;stroke-linejoin:round}
 .legend{flex:1;min-width:180px}
 .legend div{display:flex;align-items:center;gap:7px;padding:7px 6px;font-size:14.5px;cursor:pointer;border-radius:9px}
 .legend div:active{background:var(--teal2)}
@@ -280,7 +282,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v9 2026-12-16";
+const VERSION="v10 2026-12-16";
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
 const DEF_TAGS=["現金","信用卡","悠遊卡","Line Pay","銀行轉帳"];
@@ -785,17 +787,62 @@ function breakdown(list,keyFn){
 }
 function pieSvg(rows,total){
   if(!total)return '<div class="empty">這個月沒有資料</div>';
-  const R=88,C=95;let acc=0,paths="";
-  rows.forEach((r,i)=>{
-    const frac=r.amt/total,a0=acc*2*Math.PI-Math.PI/2;acc+=frac;const a1=acc*2*Math.PI-Math.PI/2;
-    if(frac>=0.9999){paths+=`<circle class="slice" cx="${C}" cy="${C}" r="${R}" fill="${COLORS[i%COLORS.length]}" data-cat="${esc(r.name)}" onclick="reportDetail(this.dataset.cat)"><title>${esc(r.name)}</title></circle>`;return;}
-    const x0=C+R*Math.cos(a0),y0=C+R*Math.sin(a0),x1=C+R*Math.cos(a1),y1=C+R*Math.sin(a1);
-    paths+=`<path d="M${C},${C} L${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 ${frac>0.5?1:0} 1 ${x1.toFixed(1)},${y1.toFixed(1)} Z" fill="${COLORS[i%COLORS.length]}" stroke="#fff" stroke-width="1.5" data-cat="${esc(r.name)}" onclick="reportDetail(this.dataset.cat)"><title>${esc(r.name)}</title></path>`;
+  /* v10：大區塊直接標中文類別＋佔比，一眼看出最高佔比，不必往下看圖例。
+     標示規則：佔比 ≥8% 或前 5 名（最多 8 個）；大區塊標在圖內，
+     其餘用引線標在外側，左右分邊、依角度排序後上下推開避免重疊。 */
+  const W=380,H=262,CX=190,CY=131,R=84,HOLE=47;
+  let acc=0,paths="";
+  const slices=rows.map((r,i)=>{
+    const frac=r.amt/total,a0=acc*2*Math.PI-Math.PI/2;acc+=frac;
+    return{r,i,frac,a0,a1:acc*2*Math.PI-Math.PI/2,mid:(a0+acc*2*Math.PI-Math.PI/2)/2};
   });
-  return `<svg viewBox="0 0 190 190" width="190" height="190">${paths}
-    <circle cx="${C}" cy="${C}" r="46" fill="#fff"/>
-    <text x="${C}" y="${C-3}" text-anchor="middle" font-size="13" fill="#8a7a68" font-weight="700">${view.reportType==="expense"?"總支出":"總收入"}</text>
-    <text x="${C}" y="${C+19}" text-anchor="middle" font-size="17" font-weight="900">${fmt(total)}</text></svg>`;
+  for(const s of slices){
+    const col=COLORS[s.i%COLORS.length];
+    if(s.frac>=0.9999){paths+=`<circle class="slice" cx="${CX}" cy="${CY}" r="${R}" fill="${col}" data-cat="${esc(s.r.name)}" onclick="reportDetail(this.dataset.cat)"><title>${esc(s.r.name)}</title></circle>`;continue;}
+    const x0=CX+R*Math.cos(s.a0),y0=CY+R*Math.sin(s.a0),x1=CX+R*Math.cos(s.a1),y1=CY+R*Math.sin(s.a1);
+    paths+=`<path d="M${CX},${CY} L${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 ${s.frac>0.5?1:0} 1 ${x1.toFixed(1)},${y1.toFixed(1)} Z" fill="${col}" stroke="#1c1c1e" stroke-width="1.5" data-cat="${esc(s.r.name)}" onclick="reportDetail(this.dataset.cat)"><title>${esc(s.r.name)}</title></path>`;
+  }
+  const pct=f=>(f*100).toFixed(1)+"%";
+  const labeled=slices.filter(s=>s.frac>=0.08||s.i<5).slice(0,8);
+  let labels="";
+  const outside=[];
+  for(const s of labeled){
+    const name=esc(s.r.name),disp=esc(s.r.name.length>6?s.r.name.slice(0,6)+"…":s.r.name),col=COLORS[s.i%COLORS.length];
+    const inside=s.frac>=0.14&&s.r.name.length<=5;
+    if(inside){
+      const lr=(HOLE+R)/2+2,x=CX+lr*Math.cos(s.mid),y=CY+lr*Math.sin(s.mid);
+      const fs=s.i===0?15:13.5;
+      labels+=`<g class="pieLabel" data-cat="${name}" onclick="reportDetail(this.dataset.cat)">
+        <text x="${x.toFixed(1)}" y="${(y-1).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="900" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width="3">${disp}</text>
+        <text x="${x.toFixed(1)}" y="${(y+15).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width="3">${pct(s.frac)}</text></g>`;
+    }else outside.push({...s,name,disp,col,side:Math.cos(s.mid)>=0?1:-1,
+      y:Math.max(20,Math.min(H-20,CY+(R+16)*Math.sin(s.mid)))});
+  }
+  /* 外側標籤避重疊：同側依 y 排序，間距至少 30，先往下推、再往上收 */
+  for(const side of[1,-1]){
+    const grp=outside.filter(o=>o.side===side).sort((a,b)=>a.y-b.y);
+    for(let k=1;k<grp.length;k++)grp[k].y=Math.max(grp[k].y,grp[k-1].y+30);
+    for(let k=grp.length-1;k>=0;k--){
+      grp[k].y=Math.min(grp[k].y,H-20-(grp.length-1-k)*30);
+      if(k>0)grp[k-1].y=Math.min(grp[k-1].y,grp[k].y-30);
+    }
+    for(const o of grp)o.y=Math.max(20,o.y);
+  }
+  for(const o of outside){
+    const ex=CX+R*Math.cos(o.mid),ey=CY+R*Math.sin(o.mid);
+    const mx=CX+(R+11)*Math.cos(o.mid),my=CY+(R+11)*Math.sin(o.mid);
+    const tx=CX+o.side*(R+20),anchor=o.side>0?"start":"end";
+    labels+=`<g class="pieLabel" data-cat="${o.name}" onclick="reportDetail(this.dataset.cat)">
+      <polyline points="${ex.toFixed(1)},${ey.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)} ${(tx-o.side*3).toFixed(1)},${o.y.toFixed(1)}" fill="none" stroke="${o.col}" stroke-width="1.8"/>
+      <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="2.6" fill="${o.col}"/>
+      <text x="${tx}" y="${(o.y-1).toFixed(1)}" text-anchor="${anchor}" font-size="${o.i===0?14.5:13}" font-weight="900" fill="#f2f2f7" stroke="#1c1c1e" stroke-width="3">${o.disp}</text>
+      <text x="${tx}" y="${(o.y+14).toFixed(1)}" text-anchor="${anchor}" font-size="12" font-weight="800" fill="#c7c7cc" stroke="#1c1c1e" stroke-width="3">${pct(o.frac)}</text></g>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="分類佔比圓餅圖">${paths}
+    <circle cx="${CX}" cy="${CY}" r="${HOLE}" fill="#1c1c1e"/>
+    <text x="${CX}" y="${CY-3}" text-anchor="middle" font-size="13" fill="#8e8e93" font-weight="700">${view.reportType==="expense"?"總支出":"總收入"}</text>
+    <text x="${CX}" y="${CY+20}" text-anchor="middle" font-size="18" font-weight="900" fill="#f2f2f7">${fmt(total)}</text>
+    ${labels}</svg>`;
 }
 function periodEntries(){
   const all=ledger().entries;
