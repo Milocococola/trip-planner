@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>記帳工具</title>
-<meta name="theme-color" content="#0b6e5d">
+<meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -147,6 +147,63 @@ nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
 .userRow .btn{padding:8px 12px;font-size:14px}
 .badge{background:var(--mango);color:#4a2f00;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:900}
 .badge.off{background:#e5ddd0;color:var(--muted)}
+
+/* v6 深色記帳畫面 */
+:root{--bg:#000;--card:#1c1c1e;--ink:#f2f2f7;--muted:#8e8e93;--teal:#00b8a9;--teal2:#123b38;--border:#333;--pink:#2a1d1d}
+body{background:#000}
+header{background:#000;padding:10px 16px 4px}header h1{font-size:18px}
+main{padding:8px}
+.card{background:#1c1c1e;border-color:#2c2c2e;box-shadow:none}
+nav.tabs{background:#111;border-top-color:#2c2c2e}nav.tabs button{color:#8e8e93}nav.tabs button.on{color:#00b8a9}
+.topWin{display:flex;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:18px;overflow:hidden;min-height:300px}
+.topMain{flex:1;min-width:0;padding:12px;display:flex;flex-direction:column}
+.topMain .dayTotal{font-weight:900;font-size:15px;color:#00b8a9;margin-bottom:8px}
+.topEntries{flex:1;overflow-y:auto;max-height:320px}
+.topEmpty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#636366;font-size:17px;text-align:center;line-height:1.7}
+.dateRail{flex:0 0 76px;background:#242426;display:flex;flex-direction:column}
+.dateRail .ym{padding:10px 4px;text-align:center;border-bottom:1px solid #333}
+.dateRail select{width:100%;background:transparent;border:0;color:#00b8a9;font-size:16px;font-weight:800;text-align:center;appearance:none;-webkit-appearance:none;padding:2px 0}
+.dayWheelV{flex:1;overflow-y:auto;scroll-snap-type:y mandatory;padding:96px 6px;scrollbar-width:none}
+.dayWheelV::-webkit-scrollbar{display:none}
+.dayWheelV button{display:block;width:100%;height:44px;border:0;background:transparent;color:#8e8e93;font-size:16px;font-weight:700;scroll-snap-align:center;border-radius:10px;cursor:pointer;white-space:nowrap}
+.dayWheelV button.sel{background:#3a3a3c;color:#fff;font-size:18px;font-weight:900}
+.photoIcons{display:flex;justify-content:flex-end;gap:8px;margin:6px 2px}
+.photoIcons label{width:38px;height:38px;border-radius:50%;background:#1c1c1e;border:1px solid #333;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer}
+.record{display:flex;gap:8px}
+.catCard{flex:0 0 38%;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:18px;padding:8px}
+.catwheel{height:392px;border:0;background:transparent;padding:0}
+.catwheel button{color:#00b8a9;font-size:19px;font-weight:800;text-align:left;padding:16px 8px;border-radius:0}
+.catwheel button.sel{background:transparent;color:#fff;border-bottom:3px solid #00b8a9}
+.catwheel button.addCat{border:1.5px dashed #00b8a9;background:transparent;font-size:15px;text-align:center;border-radius:10px}
+.keyCard{flex:1;min-width:0;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:18px;padding:10px}
+.amountRow{margin-bottom:4px}
+#amountDisp{background:transparent;border:0;border-bottom:3px solid #00b8a9;border-radius:0;color:#fff;text-align:left;font-size:36px;min-height:64px}
+#amountDisp.exp,#amountDisp.inc{color:#fff}
+#saveBtn{flex:0 0 72px;height:72px;background:#ff9500;border-radius:16px;font-size:36px}
+.keypad{grid-template-columns:1fr 1fr 1fr;gap:4px}
+.keypad button{border:0;background:transparent;color:#00b8a9;font-size:32px;min-height:62px;border-radius:12px}
+.keypad button:active{background:#2c2c2e}
+.keypad button.op{background:transparent;color:#00b8a9}
+.keypad button.eq{background:transparent;color:#00b8a9}
+.keypad button.wide{grid-column:auto}
+.toggle{background:#242426;margin:0}
+.toggle button{color:#8e8e93;padding:8px;font-size:15px}
+.toggle button.on-exp{background:#e85447;color:#fff}.toggle button.on-inc{background:#2e86ab;color:#fff}
+.metaRow{display:flex;gap:8px;align-items:center;margin:6px 0}
+.metaRow .toggle{flex:0 0 38%}
+.metaRow select,.metaRow input{flex:1;min-width:0;background:#1c1c1e;border:1px solid #333;color:#f2f2f7;border-radius:10px;padding:9px;font-size:14px}
+.entry{background:transparent!important;border-bottom:1px solid #2c2c2e;border-radius:0;padding:10px 2px}
+.entry .cat{color:#f2f2f7}.entry .acts button{background:#242426;border-color:#333;color:#00b8a9}
+.entry .acts button.del{color:#ff6961}
+.search,.field input,.field select,.addRow input,.rangeRow input,.ocrItem input,.ocrItem select{background:#242426;border-color:#333;color:#f2f2f7}
+.monthBar button{background:#242426;border-color:#333;color:#f2f2f7}
+.totals div{background:#242426;border-color:#333}
+.modal{background:#1c1c1e;color:#f2f2f7}
+.periodBar{background:#242426}.periodBar button{color:#8e8e93}.periodBar button.on{background:#00b8a9;color:#00332e}
+.barTrack{background:#2c2c2e}.statusLine{background:#242426;border-color:#333}
+.chip{background:#123b38;color:#00b8a9}.chip button{background:#242426}
+.btn.ghost{background:#123b38;color:#00b8a9}
+.legend div:active{background:#242426}
 </style>
 </head>
 <body>
@@ -164,7 +221,7 @@ nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v5 2026-12-15";
+const VERSION="v6 2026-12-16";
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
 const DEF_TAGS=["現金","信用卡","悠遊卡","Line Pay","銀行轉帳"];
@@ -302,11 +359,14 @@ function loginHtml(){
 /* ---------- 記帳主畫面（） ---------- */
 function cats(){return ledger().categories[view.type];}
 function renderTabs(){
-  const tabs=[["record","✏️","記帳"],["ledger","📒","帳本"],["report","📊","報表"],["settings","⚙️","設定"]];
-  document.getElementById("tabs").innerHTML=tabs.map(t=>
-    `<button class="${view.tab===t[0]?"on":""}" onclick="go('${t[0]}')"><span class="ic">${t[1]}</span>${t[2]}</button>`).join("");
+  const tabs=[["record","📖","帳本",null],["ledger","📊","日報",null],
+    ["report","🗓️","月報","month"],["report","🗂️","自定義","custom"],["settings","⚙️","更多",null]];
+  document.getElementById("tabs").innerHTML=tabs.map(t=>{
+    const on=view.tab===t[0]&&(t[3]===null||view.reportPeriod===t[3]||(t[3]==="month"&&view.reportPeriod==="year"));
+    return `<button class="${on?"on":""}" onclick="go('${t[0]}'${t[3]?`,'${t[3]}'`:""})"><span class="ic">${t[1]}</span>${t[2]}</button>`;
+  }).join("");
 }
-function go(tab){view.tab=tab;render();}
+function go(tab,period){view.tab=tab;if(period)view.reportPeriod=period;render();}
 function render(){
   const app=document.getElementById("app");
   if(!auth){
@@ -333,50 +393,70 @@ function render(){
 function recordHtml(){
   const L=ledger();
   if(!cats().includes(view.cat))view.cat=cats()[0];
-  const recent=L.entries.slice().sort((a,b)=>(b.date+a.id).localeCompare(a.date+b.id)).slice(0,20);
+  const dayList=L.entries.filter(e=>e.date===view.date)
+    .sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  const dExp=dayList.filter(e=>e.type==="expense").reduce((s,e)=>s+e.amount,0);
+  const dInc=dayList.filter(e=>e.type==="income").reduce((s,e)=>s+e.amount,0);
+  const{y,m,d}=dateParts();
+  const thisYear=new Date().getFullYear();
+  const years=[];for(let yy=thisYear-12;yy<=thisYear+2;yy++)years.push(yy);
+  if(!years.includes(y))years.push(y);
+  years.sort((a,b)=>a-b);
+  const todayStr=today();
+  const days=[];for(let dd=1;dd<=daysInMonth(y,m);dd++)days.push(dd);
   return `
-  <div class="photoRow">
-    <label id="camBtn" for="camInput">📷 拍照辨識收據</label>
-    <label id="albumBtn" for="albumInput">🖼 從相簿選</label>
+  <div class="topWin">
+    <div class="topMain">
+      ${dayList.length?`<div class="dayTotal">${y}年${m}月${d}日・支出 ${fmt(dExp)}${dInc?"・收入 "+fmt(dInc):""}</div>
+        <div class="topEntries">${dayList.map(entryHtml).join("")}</div>`
+      :`<div class="topEmpty"><div>${y}年${m}月${d}日星期${"日一二三四五六"[new Date(y,m-1,d).getDay()]}</div><div>紀錄為空</div></div>`}
+    </div>
+    <div class="dateRail">
+      <div class="ym">
+        <select id="d_year" aria-label="年" onchange="onYearMonth()">${years.map(yy=>
+          `<option value="${yy}" ${yy===y?"selected":""}>${yy}年</option>`).join("")}</select>
+        <select id="d_month" aria-label="月" onchange="onYearMonth()">${[1,2,3,4,5,6,7,8,9,10,11,12].map(mm=>
+          `<option value="${mm}" ${mm===m?"selected":""}>${mm}月</option>`).join("")}</select>
+      </div>
+      <div class="dayWheelV" id="dayWheel">${days.map(dd=>{
+        const ds=y+"-"+pad(m)+"-"+pad(dd);
+        return `<button class="${dd===d?"sel":""}" data-day="${dd}" onclick="pickDay(${dd})">${ds===todayStr?"今天":dd+"日"}</button>`;
+      }).join("")}</div>
+    </div>
   </div>
-  <div class="card">
-    ${dateBarHtml()}
+  <div class="photoIcons">
+    <label for="camInput" title="拍照記帳">📷</label>
+    <label for="albumInput" title="選取照片">🖼️</label>
+  </div>
+  <div class="metaRow">
     <div class="toggle">
       <button class="${view.type==="expense"?"on-exp":""}" onclick="setType('expense')">支出</button>
       <button class="${view.type==="income"?"on-inc":""}" onclick="setType('income')">收入</button>
     </div>
-    <div class="record">
-      <div class="catwheel">${cats().map(c=>
-        `<button class="${c===view.cat?"sel":""}" data-cat="${esc(c)}" onclick="setCat(this.dataset.cat)">${esc(c)}</button>`).join("")}
-        ${view.addingCat?`<div class="addCatRow">
-          <input id="newCatInput" type="text" placeholder="新分類名稱" maxlength="12"
-            onkeydown="if(event.key==='Enter')confirmAddCat();if(event.key==='Escape')cancelAddCat()">
-          <button title="確定" onclick="confirmAddCat()">✓</button>
-          <button class="cancel" title="取消" onclick="cancelAddCat()">✕</button>
-        </div>`:`<button class="addCat" onclick="startAddCat()">＋ 新增分類</button>`}
-      </div>
-      <div class="right">
-        <div class="amountRow">
-          <div id="amountDisp" class="${view.type==="expense"?"exp":"inc"}">${amountDispHtml()}</div>
-          <button id="saveBtn" title="儲存" onclick="saveEntry()">✓</button>
-        </div>
-        <div class="midRow">
-          <div class="keypad">
-            ${["7","8","9","÷","4","5","6","×","1","2","3","−","C","0",".","⌫","+","="].map(k=>
-              `<button class="${"÷×−+".includes(k)?"op":k==="="?"eq":""}${k==="+"||k==="="?" wide":""}" onclick="key('${k}')">${k}</button>`).join("")}
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="meta">
-      <select id="f_tag" onchange="view.tag=this.value">${L.tags.map(t=>
-        `<option ${t===view.tag?"selected":""}>${esc(t)}</option>`).join("")}</select>
-      <input type="text" id="f_note" placeholder="備註（可不填）" value="${esc(view.note)}"
-        oninput="view.note=this.value">
-    </div>
+    <select id="f_tag" onchange="view.tag=this.value">${L.tags.map(t=>
+      `<option ${t===view.tag?"selected":""}>${esc(t)}</option>`).join("")}</select>
+    <input type="text" id="f_note" placeholder="備註" value="${esc(view.note)}" oninput="view.note=this.value">
   </div>
-  <div class="card"><h2>最近紀錄</h2>
-    ${recent.length?recent.map(entryHtml).join(""):'<div class="empty">還沒有紀錄，選分類、打金額、按 ✓ 就記好了</div>'}
+  <div class="record">
+    <div class="catCard"><div class="catwheel">${cats().map(c=>
+      `<button class="${c===view.cat?"sel":""}" data-cat="${esc(c)}" onclick="setCat(this.dataset.cat)">${esc(c)}</button>`).join("")}
+      ${view.addingCat?`<div class="addCatRow">
+        <input id="newCatInput" type="text" placeholder="新分類" maxlength="12"
+          onkeydown="if(event.key==='Enter')confirmAddCat();if(event.key==='Escape')cancelAddCat()">
+        <button title="確定" onclick="confirmAddCat()">✓</button>
+        <button class="cancel" title="取消" onclick="cancelAddCat()">✕</button>
+      </div>`:`<button class="addCat" onclick="startAddCat()">＋ 新增分類</button>`}
+    </div></div>
+    <div class="keyCard">
+      <div class="amountRow">
+        <div id="amountDisp" class="${view.type==="expense"?"exp":"inc"}">${amountDispHtml()}</div>
+        <button id="saveBtn" title="儲存" onclick="saveEntry()">✓</button>
+      </div>
+      <div class="keypad">
+        ${["7","8","9","4","5","6","1","2","3","0",".","⌫","+","−","×","÷","=","C"].map(k=>
+          `<button class="${"+−×÷=".includes(k)?"op":""}" onclick="key('${k}')">${k}</button>`).join("")}
+      </div>
+    </div>
   </div>`;
 }
 function entryHtml(e){
@@ -439,30 +519,25 @@ function onYearMonth(){
   setViewDate(y,m,dateParts().d); /* 天數不足自動夾到月底 */
   render();
 }
-const DAY_W=50; /* 46px 按鈕 + 4px 間距 */let dayWheelInit=false,dayScrollTimer=null;
+const DAY_H=44;let dayWheelInit=false,dayScrollTimer=null;
 function initDayWheel(){
   const w=document.getElementById("dayWheel");if(!w)return;
   dayWheelInit=true;
-  w.scrollLeft=(dateParts().d-1)*DAY_W;
-  requestAnimationFrame(()=>{dayWheelInit=false;});
+  w.scrollTop=(dateParts().d-1)*DAY_H;
+  requestAnimationFrame(()=>{setTimeout(()=>{dayWheelInit=false;},50);});
   w.onscroll=()=>{
     if(dayWheelInit)return;
     clearTimeout(dayScrollTimer);
     dayScrollTimer=setTimeout(()=>{
-      const{y,m}=dateParts();
-      const d=Math.min(daysInMonth(y,m),Math.max(1,Math.round(w.scrollLeft/DAY_W)+1));
-      if(d!==dateParts().d){
-        setViewDate(y,m,d);
-        w.querySelectorAll("button").forEach(b=>b.classList.toggle("sel",+b.dataset.day===d));
-        const disp=document.getElementById("dateDisp");
-        if(disp)disp.innerHTML=dateDispText();
-      }
-    },60);
+      const{y,m,d}=dateParts();
+      const nd=Math.min(daysInMonth(y,m),Math.max(1,Math.round(w.scrollTop/DAY_H)+1));
+      if(nd!==d){setViewDate(y,m,nd);render();}
+    },140);
   };
 }
 function pickDay(d){
-  const w=document.getElementById("dayWheel");
-  if(w)w.scrollTo({left:(d-1)*DAY_W,behavior:"smooth"});
+  const{y,m}=dateParts();
+  if(d!==dateParts().d){setViewDate(y,m,d);render();}
 }
 /* 金額運算：支援 + − × ÷，先乘除後加減；按 = 或 ✓ 時計算 */
 function evalAmount(expr){
