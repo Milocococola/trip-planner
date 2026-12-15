@@ -341,7 +341,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v26 2026-12-16";
+const VERSION="v27 2026-12-16";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -1752,7 +1752,7 @@ async function handlePhoto(file){
   openOcrModal();
   let dataUrl;
   try{dataUrl=await compressImage(file,1600);}
-  catch(e){ocrState.status="照片讀取失敗，請換一張或手動記帳。";openOcrModal();return;}
+  catch(e){ocrState.status="照片讀取失敗，可以重拍、從相簿選，或手動填寫。";if(!ocrState.items.length)ocrState.items=[{name:"",amount:"",cat:classifyItem("")}];openOcrModal();return;}
   if(!ocrState)return;ocrState.preview=dataUrl;openOcrModal();
   if(!auth){
     ocrState.status="尚未登入，無法用 AI 辨識。可以手動在下面加品項。";
@@ -1765,12 +1765,22 @@ async function handlePhoto(file){
       mime:"image/jpeg",data:dataUrl.split(",")[1]||""}))})
     .then(r=>r.json()).then(res=>{if(res&&res.ok&&res.url&&ocrState)ocrState.photoUrl=res.url;})
     .catch(()=>{});
-  try{
+  const ocrCall=async()=>{
     const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
       body:JSON.stringify(authPayload({action:"ocrPhoto",kind:"expense",
         mime:"image/jpeg",data:dataUrl.split(",")[1]||"",dest:"",
         categories:ledger().categories.expense}))});
-    const res=await r.json();
+    return r.json();
+  };
+  try{
+    let res=await ocrCall();
+    if(res&&res.ok!==true&&/503|429/.test(String(res.error||""))){
+      if(!ocrState)return;
+      ocrState.status="AI 忙碌中，自動重試一次…";openOcrModal();
+      await new Promise(r=>setTimeout(r,2500));
+      if(!ocrState)return;
+      res=await ocrCall();
+    }
     if(!ocrState)return;
     if(!res||res.ok!==true||!res.result)throw new Error((res&&res.error)||"辨識失敗");
     const result=res.result;
@@ -1795,7 +1805,8 @@ async function handlePhoto(file){
     const msg=String(e&&e.message||e);
     ocrState.status=msg==="no_ai_key"
       ?"後端還沒設定 AI 金鑰，無法辨識。請手動填寫品項與金額。"
-      :"AI 辨識失敗（"+msg+"），請手動填寫品項與金額，或重拍一次。";
+      :(/503|429/.test(msg)?"AI 忙碌中，暫時辨識不了。可以重拍、從相簿選一張，或直接手動填寫下面品項。"
+        :"AI 辨識失敗，可以重拍、從相簿選一張，或直接手動填寫下面品項。");
     if(!ocrState.items.length)ocrState.items=[{name:"",amount:"",cat:classifyItem("")}];
   }
   openOcrModal();
@@ -1806,7 +1817,15 @@ function openOcrModal(){
   const L=ledger(),sum=ocrSum();
   const diff=ocrState.total==null?null:roundAmt(sum)-roundAmt(ocrState.total);
   openModal(`
-    <h2>📷 收據辨識</h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:inherit;z-index:2;padding-bottom:6px">
+      <h2 style="margin:0">📷 收據辨識</h2>
+      <button class="btn ghost" style="flex:0 0 auto;padding:8px 14px" onclick="closeModal()">✕ 關閉</button>
+    </div>
+    <div class="btnRow" style="margin:8px 0">
+      <label class="btn ghost" for="camInput" style="text-align:center;cursor:pointer">📷 重拍</label>
+      <label class="btn ghost" for="albumInput" style="text-align:center;cursor:pointer">🖼️ 從相簿選</label>
+      <button class="btn ghost" onclick="if(!ocrState.items.length)ocrState.items.push({name:'',amount:'',cat:classifyItem('')});openOcrModal();setTimeout(()=>{const el=document.querySelector('#ocrItems input');if(el)el.focus();},50)">✏️ 手動填寫</button>
+    </div>
     ${ocrState.preview?`<img id="ocrPreview" src="${ocrState.preview}" alt="收據照片">`:""}
     <div class="statusLine">${esc(ocrState.status)}</div>
     <div id="ocrItems">${ocrState.items.map((i,idx)=>`
