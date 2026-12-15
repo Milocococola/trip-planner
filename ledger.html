@@ -218,6 +218,51 @@ nav.tabs{background:#111;border-top-color:#2c2c2e}nav.tabs button{color:#8e8e93}
 .searchHead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .searchHead h2{flex:1;margin:0}
 .searchSummary{font-size:14.5px;padding:10px 12px;border-radius:10px;background:#242426;border:1px solid #333;margin-bottom:10px;line-height:1.6}
+
+/* v9 記帳主頁一屏完整顯示：不捲整頁，日期用右側滑輪選 */
+body.recordMode{height:100dvh;overflow:hidden;padding-bottom:0;display:flex;flex-direction:column}
+body.recordMode header{flex:0 0 auto;display:flex;align-items:baseline;gap:10px;padding:calc(6px + env(safe-area-inset-top)) 12px 4px}
+body.recordMode header h1{font-size:16px;white-space:nowrap}
+body.recordMode #syncStatus{margin-top:0;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.recordMode main{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;gap:6px;padding:4px 8px calc(52px + env(safe-area-inset-bottom))}
+body.recordMode .topWin{flex:1 1 0;min-height:104px}
+body.recordMode .topMain{min-height:0;padding:8px 10px}
+body.recordMode .topMain .dayTotal{font-size:13.5px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.recordMode .topEntries{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto}
+body.recordMode .topEmpty{min-height:0;font-size:15px;line-height:1.55}
+body.recordMode .entry{padding:7px 2px;margin-bottom:0}
+body.recordMode .dateRail{min-height:0;flex-basis:70px}
+body.recordMode .dateRail .ym{padding:4px 2px}
+body.recordMode .dateRail select{font-size:14px;padding:1px 0}
+body.recordMode .dayWheelV{flex:1 1 auto;min-height:0;padding:0 5px}
+body.recordMode .dayWheelV button{height:36px;font-size:15px}
+body.recordMode .dayWheelV button.sel{font-size:16.5px}
+body.recordMode .photoIcons{flex:0 0 auto;margin:0}
+body.recordMode .photoIcons label,body.recordMode .photoIcons button{width:32px;height:32px;font-size:16px}
+body.recordMode .metaRow{flex:0 0 auto;margin:0}
+body.recordMode .toggle button{padding:6px 4px;font-size:14.5px}
+body.recordMode .metaRow select,body.recordMode .metaRow input{padding:7px 8px;font-size:13.5px}
+body.recordMode .record{flex:1.25 1 0;min-height:0}
+body.recordMode .catCard,body.recordMode .keyCard{display:flex;flex-direction:column;min-height:0;padding:7px}
+body.recordMode .catwheel{flex:1 1 auto;min-height:0;height:auto}
+body.recordMode .catwheel button{font-size:17px;padding:10px 6px}
+body.recordMode .amountRow{flex:0 0 auto}
+body.recordMode #amountDisp{font-size:29px;min-height:46px;padding:3px 8px}
+body.recordMode #amountDisp .expr{font-size:12.5px;min-height:15px}
+body.recordMode #saveBtn{flex-basis:54px;height:54px;font-size:29px;border-radius:14px}
+body.recordMode .keypad{flex:1 1 auto;min-height:0;grid-template-rows:repeat(6,minmax(0,1fr));gap:2px}
+body.recordMode .keypad button{min-height:0;padding:0;font-size:25px}
+body.recordMode nav.tabs button{padding:6px 2px 4px;font-size:13.5px}
+body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
+@media (max-height:700px){
+ body.recordMode .topWin{flex:.85 1 0;min-height:88px}
+ body.recordMode .record{flex:1.35 1 0}
+ body.recordMode .catwheel button{font-size:15.5px;padding:8px 5px}
+ body.recordMode .keypad button{font-size:22px}
+ body.recordMode #amountDisp{font-size:25px;min-height:40px}
+ body.recordMode #saveBtn{flex-basis:46px;height:46px;font-size:25px}
+ body.recordMode .photoIcons label,body.recordMode .photoIcons button{width:29px;height:29px;font-size:14.5px}
+}
 </style>
 </head>
 <body>
@@ -235,7 +280,7 @@ nav.tabs{background:#111;border-top-color:#2c2c2e}nav.tabs button{color:#8e8e93}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v8 2026-12-16";
+const VERSION="v9 2026-12-16";
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
 const DEF_TAGS=["現金","信用卡","悠遊卡","Line Pay","銀行轉帳"];
@@ -387,6 +432,7 @@ function renderTabs(){
 function go(tab,period){view.tab=tab;if(period)view.reportPeriod=period;render();}
 function render(){
   const app=document.getElementById("app");
+  document.body.classList.toggle("recordMode",!!auth&&view.tab==="record");
   if(!auth){
     document.getElementById("tabs").innerHTML="";
     app.innerHTML=loginHtml();
@@ -541,10 +587,12 @@ function onYearMonth(){
   setViewDate(y,m,dateParts().d); /* 天數不足自動夾到月底 */
   render();
 }
-const DAY_H=44;let dayWheelInit=false,dayScrollTimer=null;
+const DAY_H=36;let dayWheelInit=false,dayScrollTimer=null;
 function initDayWheel(){
   const w=document.getElementById("dayWheel");if(!w)return;
   dayWheelInit=true;
+  const padY=Math.max(0,(w.clientHeight-DAY_H)/2);
+  w.style.paddingTop=padY+"px";w.style.paddingBottom=padY+"px";
   w.scrollTop=(dateParts().d-1)*DAY_H;
   requestAnimationFrame(()=>{setTimeout(()=>{dayWheelInit=false;},50);});
   w.onscroll=()=>{
