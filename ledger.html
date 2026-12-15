@@ -265,6 +265,29 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
  body.recordMode #saveBtn{flex-basis:46px;height:46px;font-size:25px}
  body.recordMode .photoIcons label,body.recordMode .photoIcons button{width:29px;height:29px;font-size:14.5px}
 }
+
+/* v12 日報：每日圓餅卡片（照截圖） */
+.dailyBar{display:flex;align-items:center;gap:10px;margin:2px 2px 12px}
+.dailyBar .nav{flex:0 0 40px;width:40px;height:40px;border:0;border-radius:50%;background:#00b8a9;color:#00332e;font-size:26px;font-weight:900;cursor:pointer;line-height:1}
+.dailyBar .mtitle{flex:1;text-align:center;font-size:21px;font-weight:800;white-space:nowrap}
+.dailyBar .pctToggle{display:flex;background:#242426;border-radius:10px;padding:3px}
+.dailyBar .pctToggle button{border:0;background:transparent;color:#f2f2f7;font-size:16px;font-weight:800;padding:7px 16px;border-radius:8px;cursor:pointer}
+.dailyBar .pctToggle button.on{background:#636366}
+.dailyBar .searchBtn{flex:0 0 40px;width:40px;height:40px;border:1px solid #333;border-radius:50%;background:#1c1c1e;font-size:17px;cursor:pointer}
+.dayCard{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:20px;padding:16px 18px;margin-bottom:14px}
+.dayCardHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid #333;cursor:pointer}
+.dayCardHead .d{font-size:21px;font-weight:700}
+.dayCardHead .t{font-size:21px;font-weight:700;white-space:nowrap}
+.dayCardBody{display:flex;align-items:center;gap:14px;padding-top:14px}
+.dayDonut{flex:0 0 42%;max-width:190px}
+.dayDonut svg{width:100%;height:auto;display:block}
+.dayDonut .seg{cursor:pointer}
+.dayCats{flex:1;min-width:0}
+.dayCatRow{display:flex;align-items:baseline;gap:8px;padding:7px 2px;cursor:pointer;border-radius:8px;font-size:17px;color:#c7c7cc}
+.dayCatRow:active{background:#242426}
+.dayCatRow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dayCatRow .vl{font-weight:700;white-space:nowrap}
+.dayIncome{margin-top:10px;padding-top:10px;border-top:1px dashed #333;color:#7fc4e8;font-size:14.5px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
@@ -282,7 +305,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v11 2026-12-16";
+const VERSION="v12 2026-12-16";
 /* 主畫面 app 可能停在舊版快取：開啟時（有網路才）抓最新版比對版本戳，
    有新版就自動換到 ?v=<新版>；sessionStorage 記住已嘗試的版本，避免無限重載。 */
 (function checkForUpdate(){
@@ -320,7 +343,7 @@ let loadedRemote=false;  // 沒成功讀到雲端前不回存，避免覆蓋雲�
 let syncMsg="";
 let loginMode="login",loginErr="",adminUsers=null;
 let view={tab:"record",type:"expense",cat:"餐飲",amount:"",date:today(),tag:"",note:"",addingCat:false,month:monthOf(today()),reportType:"expense",search:"",
-  reportPeriod:"month",reportYear:new Date().getFullYear(),rangeStart:monthOf(today())+"-01",rangeEnd:today(),searchLimit:200};
+  reportPeriod:"month",dailyMode:"pct",reportYear:new Date().getFullYear(),rangeStart:monthOf(today())+"-01",rangeEnd:today(),searchLimit:200};
 let ocrState=null; // {items:[{name,amount,cat}],total,store,photoUrl,preview,status,tag,date}
 
 function today(){const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
@@ -787,18 +810,68 @@ function totalsHtml(list){
     <div><div class="lab">支出</div><div class="val" style="color:var(--coral)">${fmt(exp)}</div></div>
     <div><div class="lab">結餘</div><div class="val">${fmt(inc-exp)}</div></div></div>`;
 }
+const DAILY_COLORS=["#00b8a9","#ff9500","#008f83","#ffb340","#33c9bc","#e07b00","#00796f","#ffc46b","#4fd8cb","#cc6a00","#009e92","#ffab2e"];
+function dailyDonut(rows,total,date,type){
+  if(!total)return "";
+  const R=62,C=2*Math.PI*R;let acc=0,segs="";
+  rows.forEach((r,i)=>{
+    const frac=r.amt/total,len=Math.max(0,frac*C-1.5);
+    segs+=`<circle class="seg" cx="80" cy="80" r="${R}" fill="none" stroke="${DAILY_COLORS[i%DAILY_COLORS.length]}" stroke-width="34"
+      stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" stroke-dashoffset="${(-acc*C).toFixed(1)}"
+      data-date="${date}" data-cat="${esc(r.name)}" data-type="${type}" onclick="dailyDetail(this.dataset.date,this.dataset.cat,this.dataset.type)"><title>${esc(r.name)}</title></circle>`;
+    acc+=frac;
+  });
+  return `<svg viewBox="0 0 160 160" role="img" aria-label="${date} 分類佔比">
+    <g transform="rotate(-90 80 80)">${segs}</g></svg>`;
+}
+function dailyDetail(date,cat,type){
+  const list=ledger().entries.filter(e=>e.date===date&&(!type||e.type===type)&&(!cat||(e.category||"未分類")===cat))
+    .slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  const exp=list.filter(e=>e.type==="expense").reduce((s,e)=>s+e.amount,0);
+  const inc=list.filter(e=>e.type==="income").reduce((s,e)=>s+e.amount,0);
+  const[,mo,d]=date.split("-");
+  openModal(`<h2>${+mo}月${+d}日${cat?"・"+esc(cat):""}明細</h2>
+    <div class="statusLine">共 ${list.length} 筆${exp?"・支出 <b>$"+fmt(exp)+"</b>":""}${inc?"・收入 <b>$"+fmt(inc)+"</b>":""}</div>
+    ${list.length?list.map(entryHtml).join(""):'<div class="empty">沒有紀錄</div>'}
+    <div class="btnRow"><button class="btn" onclick="closeModal()">← 返回日報</button></div>`);
+}
 function ledgerHtml(){
-  let list=monthEntries(view.month);
-  list=list.slice().sort((a,b)=>(b.date+a.id).localeCompare(a.date+b.id));
-  let body="",lastDay="";
-  for(const e of list){
-    if(e.date!==lastDay){lastDay=e.date;body+=`<div class="dayHead">${e.date}（${"日一二三四五六"[new Date(e.date+"T00:00:00").getDay()]}）</div>`;}
-    body+=entryHtml(e);
-  }
-  return `<div class="card">${monthBarHtml()}${totalsHtml(monthEntries(view.month))}
-    <button class="btn ghost wide" style="margin:0 0 12px" onclick="openSearch()">🔍 搜尋全部紀錄（金額、備註、類別…）</button>
-    ${list.length?body:'<div class="empty">這個月沒有紀錄</div>'}
-  </div>`;
+  const[y,mo]=view.month.split("-");
+  const byDay={};
+  for(const e of monthEntries(view.month))(byDay[e.date]=byDay[e.date]||[]).push(e);
+  const dates=Object.keys(byDay).sort();
+  const cards=dates.map(date=>{
+    const list=byDay[date];
+    const exp=list.filter(e=>e.type==="expense"),inc=list.filter(e=>e.type==="income");
+    const expTotal=exp.reduce((s,e)=>s+e.amount,0),incTotal=inc.reduce((s,e)=>s+e.amount,0);
+    const primary=expTotal>0?exp:inc,primaryType=expTotal>0?"expense":"income";
+    const byCat=breakdown(primary,e=>e.category);
+    const d=+date.slice(8);
+    const val=r=>view.dailyMode==="amt"?"$"+fmt(r.amt):Math.round(byCat.total?r.amt/byCat.total*100:0)+"%";
+    return `<div class="dayCard">
+      <div class="dayCardHead" data-date="${date}" onclick="dailyDetail(this.dataset.date)">
+        <span class="d">${+mo}月${d}日</span><span class="t">$${fmt(expTotal>0?expTotal:incTotal)}</span></div>
+      <div class="dayCardBody">
+        <div class="dayDonut">${dailyDonut(byCat.rows,byCat.total,date,primaryType)}</div>
+        <div class="dayCats">${byCat.rows.map(r=>
+          `<div class="dayCatRow" data-date="${date}" data-cat="${esc(r.name)}" data-type="${primaryType}"
+             onclick="dailyDetail(this.dataset.date,this.dataset.cat,this.dataset.type)">
+             <span class="nm">${esc(r.name)}</span><span class="vl">${val(r)}</span></div>`).join("")}</div>
+      </div>
+      ${expTotal>0&&incTotal>0?`<div class="dayIncome" data-date="${date}" onclick="dailyDetail(this.dataset.date,null,'income')">收入 $${fmt(incTotal)}（${inc.length} 筆）›</div>`:""}
+    </div>`;
+  }).join("");
+  return `<div class="dailyBar">
+      <button class="nav" aria-label="上個月" onclick="view.month=shiftMonth(view.month,-1);render()">‹</button>
+      <div class="mtitle">${y}年${+mo}月</div>
+      <div class="pctToggle">
+        <button class="${view.dailyMode==="pct"?"on":""}" onclick="view.dailyMode='pct';render()">%</button>
+        <button class="${view.dailyMode==="amt"?"on":""}" onclick="view.dailyMode='amt';render()">$</button>
+      </div>
+      <button class="searchBtn" title="搜尋全部紀錄" onclick="openSearch()">🔍</button>
+      <button class="nav" aria-label="下個月" onclick="view.month=shiftMonth(view.month,1);render()">›</button>
+    </div>
+    ${cards||'<div class="card"><div class="empty">這個月沒有紀錄</div></div>'}`;
 }
 
 /* ---------- 報表 ---------- */
