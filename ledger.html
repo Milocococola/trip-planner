@@ -25,18 +25,41 @@ main{max-width:760px;margin:0 auto;padding:12px}
 .toggle button.on-exp{background:var(--coral);color:#fff}
 .toggle button.on-inc{background:var(--blue);color:#fff}
 .record{display:flex;gap:10px}
-.catwheel{flex:0 0 34%;max-height:392px;overflow-y:auto;scroll-snap-type:y proximity;border:1px solid var(--border);border-radius:12px;background:#fffdf8;padding:6px}
+.catwheel{flex:0 0 32%;height:312px;overflow-y:auto;scroll-snap-type:y proximity;border:1px solid var(--border);border-radius:12px;background:#fffdf8;padding:6px}
 .catwheel button{display:block;width:100%;border:0;background:transparent;padding:13px 6px;font-size:16.5px;font-weight:700;border-radius:10px;cursor:pointer;scroll-snap-align:center;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .catwheel button.sel{background:var(--teal);color:#fff}
+.catwheel button.addCat{border:1.5px dashed var(--teal);color:var(--teal);margin-top:6px;background:var(--teal2)}
+.addCatRow{display:flex;gap:5px;margin-top:6px}
+.addCatRow input{flex:1;min-width:0;padding:11px 7px;border:1.5px solid var(--teal);border-radius:10px;font-size:15.5px;background:#fff;color:var(--ink)}
+.addCatRow button{flex:0 0 40px;width:40px;padding:0;background:var(--teal);color:#fff;font-size:18px}
+.addCatRow button.cancel{background:#fff;color:var(--coral);border:1px solid var(--border)}
 .right{flex:1;min-width:0}
 .amountRow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 #amountDisp{flex:1;font-size:34px;font-weight:900;text-align:right;padding:8px 12px;border:2px solid var(--border);border-radius:12px;background:#fffdf8;min-height:60px;overflow:hidden;white-space:nowrap}
 #amountDisp.exp{color:var(--coral)}#amountDisp.inc{color:var(--blue)}
 #saveBtn{flex:0 0 62px;height:60px;border:0;border-radius:14px;background:var(--teal);color:#fff;font-size:30px;font-weight:900;cursor:pointer}
 #saveBtn:active{transform:scale(.96)}
-.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.midRow{display:flex;gap:8px}
+.keypad{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .keypad button{border:1px solid var(--border);background:#fff;border-radius:12px;padding:15px 0;font-size:22px;font-weight:800;cursor:pointer;color:var(--ink)}
 .keypad button:active{background:var(--teal2)}
+.keypad button.op{background:var(--teal2);color:var(--teal)}
+.keypad button.eq{background:var(--teal);color:#fff}
+#amountDisp .expr{display:block;font-size:15px;color:var(--muted);font-weight:800;min-height:18px}
+.entry .acts{flex:0 0 auto;display:flex;gap:5px}
+.entry .acts button{border:1px solid var(--border);background:#fff;border-radius:9px;padding:7px 9px;font-size:13.5px;font-weight:900;cursor:pointer;color:var(--teal);white-space:nowrap}
+.entry .acts button.del{color:var(--coral)}
+.ocrItem select{flex:0 0 104px;padding:11px 5px;border:1px solid var(--border);border-radius:10px;font-size:15px;background:#fff;color:var(--ink)}
+.fileHidden{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+.photoRow label{flex:1;border-radius:14px;padding:15px 6px;font-size:17px;font-weight:900;cursor:pointer;white-space:nowrap;text-align:center}
+.toast button{margin-left:10px;border:0;background:var(--mango);color:#4a2f00;border-radius:999px;padding:4px 13px;font-weight:900;cursor:pointer}
+.dateCol{flex:0 0 90px;display:flex;flex-direction:column;gap:6px}
+#dateDisp{text-align:center;font-weight:900;font-size:15.5px;color:var(--teal);white-space:nowrap;padding:2px 0}
+.dateCol select{width:100%;padding:8px 4px;border:1px solid var(--border);border-radius:10px;font-size:15px;font-weight:700;background:#fff;color:var(--ink);text-align:center}
+.dayWheel{height:136px;overflow-y:auto;scroll-snap-type:y mandatory;border:1px solid var(--border);border-radius:12px;background:#fffdf8;padding:51px 0;scrollbar-width:none;position:relative}
+.dayWheel::-webkit-scrollbar{display:none}
+.dayWheel button{display:block;width:100%;height:34px;border:0;background:transparent;font-size:16px;font-weight:700;color:var(--muted);cursor:pointer;scroll-snap-align:center;border-radius:9px;padding:0}
+.dayWheel button.sel{background:var(--teal);color:#fff;font-size:19px;font-weight:900}
 .meta{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .meta input,.meta select{flex:1;min-width:110px;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:15px;background:#fff;color:var(--ink)}
 .photoRow{display:flex;gap:8px;margin-bottom:12px}
@@ -93,7 +116,7 @@ nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
 .btnRow .btn{flex:1}
 .ocrItem{display:flex;gap:7px;margin-bottom:8px;align-items:center}
 .ocrItem input[type=text]{flex:1;min-width:0;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:15.5px}
-.ocrItem input[type=number]{flex:0 0 104px;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:15.5px;text-align:right}
+.ocrItem input[type=number]{flex:0 0 86px;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:15.5px;text-align:right}
 .ocrItem button{flex:0 0 38px;height:42px;border:0;border-radius:10px;background:var(--pink);color:var(--coral);font-weight:900;cursor:pointer}
 #ocrPreview{width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:#f5efe4;margin-bottom:10px}
 .statusLine{font-size:14.5px;padding:10px 12px;border-radius:10px;background:#fff8ea;border:1px solid var(--border);margin-bottom:10px}
@@ -101,6 +124,26 @@ nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
 .toast.show{opacity:1}
 .small{font-size:13px;color:var(--muted);line-height:1.55}
 .hidden{display:none!important}
+.loginWrap{max-width:420px;margin:8vh auto 0}
+.loginWrap .card{padding:22px 18px}
+.loginWrap h2{font-size:21px;text-align:center}
+.loginErr{color:var(--coral);font-weight:800;font-size:14.5px;min-height:20px;text-align:center;margin:6px 0}
+.periodBar{display:flex;background:var(--teal2);border-radius:999px;padding:4px;margin-bottom:12px}
+.periodBar button{flex:1;border:0;background:transparent;padding:10px 2px;font-size:15.5px;font-weight:800;border-radius:999px;color:var(--teal);cursor:pointer;white-space:nowrap}
+.periodBar button.on{background:var(--teal);color:#fff}
+.rangeRow{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.rangeRow input{flex:1;min-width:0;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:15.5px;background:#fff;color:var(--ink)}
+.barRow{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13.5px}
+.barRow .mlab{flex:0 0 44px;font-weight:800}
+.barRow .bars{flex:1;min-width:0}
+.barTrack{height:10px;background:#f5efe4;border-radius:5px;margin:2px 0;overflow:hidden}
+.barFill{height:100%;border-radius:5px}
+.barRow .mvals{flex:0 0 118px;text-align:right;font-weight:700}
+.userRow{display:flex;align-items:center;gap:8px;padding:10px 2px;border-bottom:1px dashed var(--border);flex-wrap:wrap}
+.userRow .un{flex:1;font-weight:900;min-width:90px}
+.userRow .btn{padding:8px 12px;font-size:14px}
+.badge{background:var(--mango);color:#4a2f00;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:900}
+.badge.off{background:#e5ddd0;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -112,25 +155,30 @@ nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
 <nav class="tabs" id="tabs"></nav>
 <div id="modalRoot"></div>
 <div class="toast" id="toast"></div>
-<input type="file" id="camInput" accept="image/*" capture="environment" class="hidden">
-<input type="file" id="albumInput" accept="image/*" class="hidden">
+<input type="file" id="camInput" accept="image/*" capture="environment" class="fileHidden">
+<input type="file" id="albumInput" accept="image/*" class="fileHidden">
 
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v1 2026-12-15";
+const VERSION="v2 2026-12-15";
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
 const DEF_TAGS=["現金","信用卡","悠遊卡","Line Pay","銀行轉帳"];
 const COLORS=["#e85447","#f5a623","#0b6e5d","#2e86ab","#8e5ea2","#e07ba7","#6aa84f","#d2691e","#4a7ebb","#b08968","#5f8d7a","#c94f6d","#7a6c5d","#3aafa9","#f2c14e","#9b5de5"];
 
-let accessKey=(location.hash.match(/[#&]k=([^&]+)/)||[])[1]||localStorage.getItem("ledgerKey")||localStorage.getItem("tripPlannerAccessKey")||"";
-if(accessKey){localStorage.setItem("ledgerKey",accessKey);localStorage.setItem("tripPlannerAccessKey",accessKey);}
-let whole=null;          // 完整共用物件 {trips:[...], ledger:{...}}，同步時整包回存、只改 ledger
-let loadedRemote=false;  // 沒成功讀到雲端前絕不回存，避免覆蓋旅程資料
+/* 帳號登入：token 記在 localStorage，重新開啟直接進、不用重登。
+   舊版 #k= 鑰匙連結已停用，開啟時忽略鑰匙、顯示登入畫面。 */
+let auth=null;
+try{auth=JSON.parse(localStorage.getItem("ledgerAuth"));}catch(e){}
+if(!auth||!auth.username||!auth.token)auth=null;
+let ledgerData=null;     // 目前登入者的帳本（後端依帳號分開存，別人看不到）
+let loadedRemote=false;  // 沒成功讀到雲端前不回存，避免覆蓋雲端帳本
 let syncMsg="";
-let view={tab:"record",type:"expense",cat:"餐飲",amount:"",month:monthOf(today()),reportType:"expense",search:""};
-let ocrState=null; // {items:[{name,amount}],total,store,photoUrl,preview,status,cat,tag,date}
+let loginMode="login",loginErr="",adminUsers=null;
+let view={tab:"record",type:"expense",cat:"餐飲",amount:"",date:today(),tag:"",note:"",addingCat:false,month:monthOf(today()),reportType:"expense",search:"",
+  reportPeriod:"month",reportYear:new Date().getFullYear(),rangeStart:monthOf(today())+"-01",rangeEnd:today()};
+let ocrState=null; // {items:[{name,amount,cat}],total,store,photoUrl,preview,status,tag,date}
 
 function today(){const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
 function pad(n){return String(n).padStart(2,"0");}
@@ -139,9 +187,8 @@ function uid(){return "m"+Date.now().toString(36)+Math.random().toString(36).sli
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function fmt(n){const v=Math.round((+n||0)*100)/100;return v.toLocaleString("zh-TW",{maximumFractionDigits:2});}
 function ledger(){
-  if(!whole)whole={trips:[],ledger:null};
-  if(!whole.ledger||typeof whole.ledger!=="object")whole.ledger={};
-  const L=whole.ledger;
+  if(!ledgerData||typeof ledgerData!=="object")ledgerData={};
+  const L=ledgerData;
   if(!Array.isArray(L.entries))L.entries=[];
   if(!L.categories||typeof L.categories!=="object")L.categories={};
   if(!Array.isArray(L.categories.expense)||!L.categories.expense.length)L.categories.expense=DEF_EXP.slice();
@@ -149,52 +196,105 @@ function ledger(){
   if(!Array.isArray(L.tags)||!L.tags.length)L.tags=DEF_TAGS.slice();
   return L;
 }
-function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200);}
+function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.style.pointerEvents="none";t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200);}
 function setSync(msg){syncMsg=msg;document.getElementById("syncStatus").textContent=msg;}
 
-/* ---------- 載入與同步 ---------- */
+/* ---------- 帳號與同步 ---------- */
+async function api(payload){
+  const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify(payload)});
+  return r.json();
+}
+function authPayload(extra){return Object.assign({username:auth.username,token:auth.token},extra||{});}
+function cacheKey(){return "ledgerCache_"+(auth?auth.username:"");}
 function loadLocal(){
-  try{const d=JSON.parse(localStorage.getItem("ledgerDataV1"));if(d&&d.ledger)return d;}catch(e){}
+  if(!auth)return null;
+  try{const d=JSON.parse(localStorage.getItem(cacheKey()));if(d&&typeof d==="object")return d;}catch(e){}
   return null;
 }
-function saveLocal(){try{localStorage.setItem("ledgerDataV1",JSON.stringify({ledger:ledger()}));}catch(e){}}
+function saveLocal(){if(auth)try{localStorage.setItem(cacheKey(),JSON.stringify(ledger()));}catch(e){}}
 let saveTimer=null;
 function persist(){
   saveLocal();
-  if(!accessKey){setSync("📱 本機模式（未帶鑰匙連結，資料只存在這台裝置）");return;}
-  if(!loadedRemote){setSync("⚠️ 尚未連上雲端，暫存本機（不會覆蓋雲端資料）");return;}
+  if(!auth)return;
+  if(!loadedRemote){setSync("⚠️ 尚未連上雲端，暫存本機");return;}
   setSync("同步中…");
   clearTimeout(saveTimer);
   saveTimer=setTimeout(async()=>{
     try{
-      const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
-        body:JSON.stringify({key:accessKey,data:whole})});
-      const res=await r.json();
-      if(res&&res.ok)setSync("已同步 ✓ "+new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"}));
+      const res=await api(authPayload({action:"ledgerSave",ledger:ledgerData}));
+      if(res&&res.ok)setSync("已同步 ✓ "+auth.username+"・"+new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"}));
+      else if(res&&res.error==="unauthorized")forceLogout("登入已失效，請重新登入");
       else setSync("⚠️ 同步失敗，資料已暫存本機");
     }catch(e){setSync("⚠️ 同步失敗（網路），資料已暫存本機");}
   },600);
 }
 async function init(){
-  const local=loadLocal();
-  whole={trips:[],ledger:local?local.ledger:null};
-  ledger();render();
-  if(!accessKey){setSync("📱 本機模式（未帶鑰匙連結，資料只存在這台裝置）");return;}
+  if(!auth){setSync("請登入");render();return;}
+  ledgerData=loadLocal();ledger();render();
   setSync("連線同步中…");
   try{
-    const r=await fetch(SYNC_URL+"?k="+encodeURIComponent(accessKey));
-    const data=await r.json();
-    if(!data||data.ok===false||!Array.isArray(data.trips))throw new Error("bad");
-    const localEntries=local&&local.ledger&&Array.isArray(local.ledger.entries)?local.ledger.entries:[];
-    whole=data;loadedRemote=true;
-    const L=ledger();
-    if(!L.entries.length&&localEntries.length){whole.ledger=local.ledger;ledger();persist();}
-    setSync("已同步 ✓");
+    const res=await api(authPayload({action:"ledgerGet"}));
+    if(!res||res.ok!==true){
+      if(res&&res.error==="unauthorized"){forceLogout("登入已失效，請重新登入");return;}
+      throw new Error("bad");
+    }
+    const local=loadLocal();
+    const localEntries=local&&Array.isArray(local.entries)?local.entries:[];
+    ledgerData=res.ledger;loadedRemote=true;ledger();
+    if(!ledgerData.entries.length&&localEntries.length){ledgerData=local;ledger();persist();}
+    saveLocal();
+    setSync("已同步 ✓ "+auth.username);
   }catch(e){
     loadedRemote=false;
-    setSync("⚠️ 連不上雲端，先用本機資料（不會覆蓋雲端）");
+    setSync("⚠️ 連不上雲端，先用本機資料");
   }
   render();
+}
+function forceLogout(msg){
+  auth=null;ledgerData=null;loadedRemote=false;adminUsers=null;
+  localStorage.removeItem("ledgerAuth");
+  loginErr=msg||"";setSync("請登入");render();
+}
+function logout(){if(confirm("登出目前帳號？"))forceLogout("");}
+const ERR_TW={bad_login:"帳號或密碼錯誤",invalid_username:"帳號需 2–20 字（中英文、數字或底線）",
+  weak_password:"密碼至少 6 個字元",username_taken:"這個帳號已經有人用了",
+  register_closed:"目前不開放自行註冊，請管理者幫你開帳號",
+  unauthorized:"登入已失效，請重新登入",no_such_user:"找不到這個使用者",
+  cannot_disable_self:"不能停用自己的帳號"};
+function errTw(code){return ERR_TW[code]||("發生錯誤（"+code+"），請稍後再試");}
+async function doLogin(){
+  const u=document.getElementById("li_user").value.trim();
+  const pw=document.getElementById("li_pw").value;
+  if(!u||!pw){loginErr="請輸入帳號和密碼";render();return;}
+  loginErr="登入中…";render();
+  try{
+    const res=await api({action:loginMode==="register"?"ledgerRegister":"ledgerLogin",username:u,password:pw});
+    if(!res||res.ok!==true){loginErr=errTw(res&&res.error);render();return;}
+    auth={username:res.username,token:res.token,role:res.role};
+    localStorage.setItem("ledgerAuth",JSON.stringify(auth));
+    loginErr="";loadedRemote=false;ledgerData=null;
+    toast(loginMode==="register"?"帳號建立成功 ✓":"登入成功 ✓");
+    init();
+  }catch(e){loginErr="連不上伺服器，請檢查網路後再試";render();}
+}
+function loginHtml(){
+  const reg=loginMode==="register";
+  return `<div class="loginWrap"><div class="card">
+    <h2>${reg?"建立管理者帳號":"登入記帳"}</h2>
+    <p class="small" style="text-align:center">${reg
+      ?"第一次使用：建立你的管理者帳號，之後可在設定裡幫家人開帳號。每個人的帳本分開，互相看不到。"
+      :"登入一次後這台裝置會記住，之後打開直接進。"}</p>
+    <div class="field"><label>帳號</label>
+      <input type="text" id="li_user" autocomplete="username" placeholder="2–20 字，中英文或數字"></div>
+    <div class="field"><label>密碼</label>
+      <input type="password" id="li_pw" autocomplete="${reg?"new-password":"current-password"}" placeholder="至少 6 個字元"
+        onkeydown="if(event.key==='Enter')doLogin()"></div>
+    <div class="loginErr">${esc(loginErr)}</div>
+    <button class="btn wide" onclick="doLogin()">${reg?"建立帳號並登入":"登入"}</button>
+    <button class="btn ghost wide" onclick="loginMode='${reg?"login":"register"}';loginErr='';render()">
+      ${reg?"已有帳號，回去登入":"第一次使用／建立管理者帳號"}</button>
+  </div></div>`;
 }
 
 /* ---------- 記帳主畫面（小票盒式） ---------- */
@@ -206,15 +306,26 @@ function renderTabs(){
 }
 function go(tab){view.tab=tab;render();}
 function render(){
-  renderTabs();
   const app=document.getElementById("app");
+  if(!auth){
+    document.getElementById("tabs").innerHTML="";
+    app.innerHTML=loginHtml();
+    return;
+  }
+  renderTabs();
   if(view.tab==="record")app.innerHTML=recordHtml();
   else if(view.tab==="ledger")app.innerHTML=ledgerHtml();
   else if(view.tab==="report")app.innerHTML=reportHtml();
   else app.innerHTML=settingsHtml();
   if(view.tab==="record"){
-    const sel=document.querySelector(".catwheel button.sel");
-    if(sel)sel.scrollIntoView({block:"center"});
+    if(view.addingCat){
+      const inp=document.getElementById("newCatInput");
+      if(inp){inp.scrollIntoView({block:"center"});inp.focus();}
+    }else{
+      const sel=document.querySelector(".catwheel button.sel");
+      if(sel)sel.scrollIntoView({block:"center"});
+    }
+    initDayWheel();
   }
 }
 function recordHtml(){
@@ -223,8 +334,8 @@ function recordHtml(){
   const recent=L.entries.slice().sort((a,b)=>(b.date+a.id).localeCompare(a.date+b.id)).slice(0,20);
   return `
   <div class="photoRow">
-    <button id="camBtn" onclick="document.getElementById('camInput').click()">📷 拍照辨識收據</button>
-    <button id="albumBtn" onclick="document.getElementById('albumInput').click()">🖼 從相簿選</button>
+    <label id="camBtn" for="camInput">📷 拍照辨識收據</label>
+    <label id="albumBtn" for="albumInput">🖼 從相簿選</label>
   </div>
   <div class="card">
     <div class="toggle">
@@ -233,23 +344,33 @@ function recordHtml(){
     </div>
     <div class="record">
       <div class="catwheel">${cats().map(c=>
-        `<button class="${c===view.cat?"sel":""}" onclick="setCat('${esc(c)}')">${esc(c)}</button>`).join("")}
+        `<button class="${c===view.cat?"sel":""}" data-cat="${esc(c)}" onclick="setCat(this.dataset.cat)">${esc(c)}</button>`).join("")}
+        ${view.addingCat?`<div class="addCatRow">
+          <input id="newCatInput" type="text" placeholder="新分類名稱" maxlength="12"
+            onkeydown="if(event.key==='Enter')confirmAddCat();if(event.key==='Escape')cancelAddCat()">
+          <button title="確定" onclick="confirmAddCat()">✓</button>
+          <button class="cancel" title="取消" onclick="cancelAddCat()">✕</button>
+        </div>`:`<button class="addCat" onclick="startAddCat()">＋ 新增分類</button>`}
       </div>
       <div class="right">
         <div class="amountRow">
-          <div id="amountDisp" class="${view.type==="expense"?"exp":"inc"}">${view.amount?fmt(parseFloat(view.amount)):"0"}</div>
+          <div id="amountDisp" class="${view.type==="expense"?"exp":"inc"}">${amountDispHtml()}</div>
           <button id="saveBtn" title="儲存" onclick="saveEntry()">✓</button>
         </div>
-        <div class="keypad">
-          ${["1","2","3","4","5","6","7","8","9",".","0","⌫"].map(k=>
-            `<button onclick="key('${k}')">${k}</button>`).join("")}
+        <div class="midRow">
+          <div class="keypad">
+            ${["7","8","9","÷","4","5","6","×","1","2","3","−","C","0",".","⌫","+","="].map(k=>
+              `<button class="${"÷×−+".includes(k)?"op":k==="="?"eq":""}" onclick="key('${k}')">${k}</button>`).join("")}
+          </div>
+          ${dateColHtml()}
         </div>
       </div>
     </div>
     <div class="meta">
-      <input type="date" id="f_date" value="${today()}">
-      <select id="f_tag">${L.tags.map(t=>`<option>${esc(t)}</option>`).join("")}</select>
-      <input type="text" id="f_note" placeholder="備註（可不填）">
+      <select id="f_tag" onchange="view.tag=this.value">${L.tags.map(t=>
+        `<option ${t===view.tag?"selected":""}>${esc(t)}</option>`).join("")}</select>
+      <input type="text" id="f_note" placeholder="備註（可不填）" value="${esc(view.note)}"
+        oninput="view.note=this.value">
     </div>
   </div>
   <div class="card"><h2>最近紀錄</h2>
@@ -263,31 +384,159 @@ function entryHtml(e){
     <span class="cat">${esc(e.category)}</span>
     <span class="sub">${esc(sub)}</span>
     <span class="amt">${e.type==="income"?"+":"−"}${fmt(e.amount)}</span>
+    <span class="acts">
+      <button onclick="event.stopPropagation();editEntry('${e.id}')">修改</button>
+      <button class="del" onclick="event.stopPropagation();deleteEntry('${e.id}')">刪除</button>
+    </span>
   </div>`;
 }
-function setType(t){view.type=t;view.cat=ledger().categories[t][0];render();}
+function setType(t){view.type=t;view.cat=ledger().categories[t][0];view.addingCat=false;render();}
 function setCat(c){view.cat=c;render();}
+function startAddCat(){view.addingCat=true;render();}
+function cancelAddCat(){view.addingCat=false;render();}
+function confirmAddCat(){
+  const inp=document.getElementById("newCatInput");
+  const name=inp?inp.value.trim():"";
+  if(!name){toast("先輸入分類名稱");if(inp)inp.focus();return;}
+  const arr=cats();
+  if(!arr.includes(name))arr.push(name);
+  view.cat=name;view.addingCat=false;
+  persist();render();toast("已加入分類「"+name+"」✓");
+}
+/* 日期（右邊，小票盒式）：年/月用選單，日期上下滑動選 */
+function daysInMonth(y,m){return new Date(y,m,0).getDate();}
+function dateParts(){const[y,m,d]=view.date.split("-").map(Number);return{y,m,d};}
+function setViewDate(y,m,d){
+  d=Math.min(Math.max(1,d),daysInMonth(y,m));
+  view.date=y+"-"+pad(m)+"-"+pad(d);
+}
+function dateDispText(){
+  const{y,m,d}=dateParts();
+  return y+"/"+m+"/"+d+" 週"+"日一二三四五六"[new Date(y,m-1,d).getDay()];
+}
+function dateColHtml(){
+  const{y,m,d}=dateParts();
+  const thisYear=new Date().getFullYear();
+  const years=[];for(let yy=thisYear-10;yy<=thisYear+2;yy++)years.push(yy);
+  if(!years.includes(y))years.push(y);
+  years.sort((a,b)=>a-b);
+  const days=[];for(let dd=1;dd<=daysInMonth(y,m);dd++)days.push(dd);
+  return `<div class="dateCol">
+    <div id="dateDisp">${dateDispText()}</div>
+    <select id="d_year" aria-label="年" onchange="onYearMonth()">${years.map(yy=>
+      `<option value="${yy}" ${yy===y?"selected":""}>${yy} 年</option>`).join("")}</select>
+    <select id="d_month" aria-label="月" onchange="onYearMonth()">${[1,2,3,4,5,6,7,8,9,10,11,12].map(mm=>
+      `<option value="${mm}" ${mm===m?"selected":""}>${mm} 月</option>`).join("")}</select>
+    <div class="dayWheel" id="dayWheel">${days.map(dd=>
+      `<button class="${dd===d?"sel":""}" data-day="${dd}" onclick="pickDay(${dd})">${dd} 日</button>`).join("")}</div>
+  </div>`;
+}
+function onYearMonth(){
+  const y=+document.getElementById("d_year").value;
+  const m=+document.getElementById("d_month").value;
+  setViewDate(y,m,dateParts().d); /* 天數不足自動夾到月底 */
+  render();
+}
+const DAY_H=34;let dayWheelInit=false,dayScrollTimer=null;
+function initDayWheel(){
+  const w=document.getElementById("dayWheel");if(!w)return;
+  dayWheelInit=true;
+  w.scrollTop=(dateParts().d-1)*DAY_H;
+  requestAnimationFrame(()=>{dayWheelInit=false;});
+  w.onscroll=()=>{
+    if(dayWheelInit)return;
+    clearTimeout(dayScrollTimer);
+    dayScrollTimer=setTimeout(()=>{
+      const{y,m}=dateParts();
+      const d=Math.min(daysInMonth(y,m),Math.max(1,Math.round(w.scrollTop/DAY_H)+1));
+      if(d!==dateParts().d){
+        setViewDate(y,m,d);
+        w.querySelectorAll("button").forEach(b=>b.classList.toggle("sel",+b.dataset.day===d));
+        const disp=document.getElementById("dateDisp");
+        if(disp)disp.textContent=dateDispText();
+      }
+    },60);
+  };
+}
+function pickDay(d){
+  const w=document.getElementById("dayWheel");
+  if(w)w.scrollTo({top:(d-1)*DAY_H,behavior:"smooth"});
+}
+/* 金額運算：支援 + − × ÷，先乘除後加減；按 = 或 ✓ 時計算 */
+function evalAmount(expr){
+  const str=String(expr||"").replace(/×/g,"*").replace(/÷/g,"/").replace(/−/g,"-");
+  if(!str||!/[0-9]/.test(str))return NaN;
+  const tokens=str.match(/\d+(?:\.\d*)?|\.\d+|[+\-*\/]/g);
+  if(!tokens||tokens.join("")!==str)return NaN;
+  let pos=0;
+  function parseExpr(){
+    let v=parseTerm();
+    while(tokens[pos]==="+"||tokens[pos]==="-"){const op=tokens[pos++];const r=parseTerm();v=op==="+"?v+r:v-r;}
+    return v;
+  }
+  function parseTerm(){
+    let v=parseFactor();
+    while(tokens[pos]==="*"||tokens[pos]==="/"){const op=tokens[pos++];const r=parseFactor();v=op==="*"?v*r:v/r;}
+    return v;
+  }
+  function parseFactor(){
+    if(tokens[pos]==="-"){pos++;return -parseFactor();}
+    if(tokens[pos]==="+"){pos++;return parseFactor();}
+    const v=parseFloat(tokens[pos++]);return v;
+  }
+  const v=parseExpr();
+  if(pos!==tokens.length||!isFinite(v))return NaN;
+  return Math.round(v*100)/100;
+}
+function amountDispHtml(){
+  const expr=view.amount||"";
+  if(!expr)return "0";
+  if(!/[+\-×÷]/.test(expr.slice(1)))return fmt(parseFloat(expr)||0);
+  const v=evalAmount(expr);
+  return `<span class="expr">${esc(expr)}</span>${isNaN(v)?"—":"＝ "+fmt(v)}`;
+}
+function refreshAmount(){
+  const d=document.getElementById("amountDisp");
+  if(d)d.innerHTML=amountDispHtml();
+}
 function key(k){
-  if(k==="⌫")view.amount=view.amount.slice(0,-1);
-  else if(k==="."){if(!view.amount.includes("."))view.amount=(view.amount||"0")+".";}
+  const OPS="+-×÷";
+  if(k==="C")view.amount="";
+  else if(k==="⌫")view.amount=view.amount.slice(0,-1);
+  else if(k==="="){
+    const v=evalAmount(view.amount);
+    if(isNaN(v)){toast("算式還沒完成");return;}
+    view.amount=String(v);
+  }
+  else if(OPS.includes(k)){
+    if(!view.amount){if(k==="-")view.amount="-";else return;}
+    else if(OPS.includes(view.amount.slice(-1)))view.amount=view.amount.slice(0,-1)+k;
+    else if(view.amount.endsWith("."))view.amount=view.amount.slice(0,-1)+k;
+    else view.amount+=k;
+  }
+  else if(k==="."){
+    const seg=view.amount.split(/[+\-×÷]/).pop();
+    if(!seg.includes("."))view.amount+=(seg===""?"0.":".");
+  }
   else{
-    const dec=view.amount.split(".")[1];
+    const seg=view.amount.split(/[+\-×÷]/).pop();
+    const dec=seg.split(".")[1];
     if(dec&&dec.length>=2)return;
-    if(view.amount.replace(".","").length>=9)return;
+    if(seg.replace(".","").replace("-","").length>=9)return;
     view.amount=(view.amount==="0"?"":view.amount)+k;
   }
-  const d=document.getElementById("amountDisp");
-  if(d)d.textContent=view.amount?fmt(parseFloat(view.amount)):"0";
+  refreshAmount();
 }
 function saveEntry(){
-  const amt=parseFloat(view.amount);
-  if(!amt||amt<=0){toast("先輸入金額");return;}
+  const amt=evalAmount(view.amount);
+  if(isNaN(amt)){toast("算式還沒完成，檢查一下");return;}
+  if(amt<=0){toast("先輸入金額");return;}
   const L=ledger();
-  L.entries.push({id:uid(),date:document.getElementById("f_date").value||today(),
+  L.entries.push({id:uid(),date:view.date||today(),
     type:view.type,category:view.cat,amount:Math.round(amt*100)/100,
     tag:document.getElementById("f_tag").value,
     note:document.getElementById("f_note").value.trim(),store:"",photo:""});
-  view.amount="";persist();render();toast("記好了 ✓");
+  view.amount="";view.note="";persist();render();toast("記好了 ✓");
 }
 
 /* ---------- 編輯/刪除單筆 ---------- */
@@ -330,10 +579,23 @@ function updateEntry(id){
   e.note=document.getElementById("e_note").value.trim();
   closeModal();persist();render();toast("已更新 ✓");
 }
+let lastDeleted=null;
 function deleteEntry(id){
-  if(!confirm("確定刪除這筆紀錄？"))return;
-  const L=ledger();L.entries=L.entries.filter(x=>x.id!==id);
-  closeModal();persist();render();toast("已刪除");
+  const L=ledger(),idx=L.entries.findIndex(x=>x.id===id);
+  if(idx<0)return;
+  lastDeleted={entry:L.entries[idx],idx:idx};
+  L.entries.splice(idx,1);
+  closeModal();persist();render();
+  const t=document.getElementById("toast");
+  t.innerHTML='已刪除 <button onclick="undoDelete()">復原</button>';
+  t.classList.add("show");t.style.pointerEvents="auto";
+  clearTimeout(t._h);t._h=setTimeout(()=>{t.classList.remove("show");t.style.pointerEvents="none";},4000);
+}
+function undoDelete(){
+  if(!lastDeleted)return;
+  const L=ledger();
+  L.entries.splice(Math.min(lastDeleted.idx,L.entries.length),0,lastDeleted.entry);
+  lastDeleted=null;persist();render();toast("已復原 ✓");
 }
 
 /* ---------- 帳本 ---------- */
@@ -391,15 +653,62 @@ function pieSvg(rows,total){
     <text x="${C}" y="${C-3}" text-anchor="middle" font-size="13" fill="#8a7a68" font-weight="700">${view.reportType==="expense"?"總支出":"總收入"}</text>
     <text x="${C}" y="${C+19}" text-anchor="middle" font-size="17" font-weight="900">${fmt(total)}</text></svg>`;
 }
+function periodEntries(){
+  const all=ledger().entries;
+  if(view.reportPeriod==="month")return all.filter(e=>monthOf(e.date)===view.month);
+  if(view.reportPeriod==="year")return all.filter(e=>e.date.slice(0,4)===String(view.reportYear));
+  return all.filter(e=>e.date>=view.rangeStart&&e.date<=view.rangeEnd);
+}
 function reportHtml(){
-  const list=monthEntries(view.month).filter(e=>e.type===view.reportType);
-  const byCat=breakdown(list,e=>e.category),byTag=breakdown(list,e=>e.tag);
+  const period=view.reportPeriod;
+  const validRange=view.rangeStart&&view.rangeEnd&&view.rangeStart<=view.rangeEnd;
+  const list=(period==="custom"&&!validRange)?[]:periodEntries();
+  const typed=list.filter(e=>e.type===view.reportType);
+  const byCat=breakdown(typed,e=>e.category),byTag=breakdown(typed,e=>e.tag);
   const rowsHtml=(b)=>b.rows.length?b.rows.map((r,i)=>
     `<div class="breakRow"><span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>
      <span class="nm">${esc(r.name)}</span><span>${fmt(r.amt)}</span>
      <span class="pc">${b.total?(r.amt/b.total*100).toFixed(1):0}%</span></div>`).join("")
     :'<div class="empty">沒有資料</div>';
-  return `<div class="card">${monthBarHtml()}
+  let switcher="";
+  if(period==="month")switcher=monthBarHtml();
+  else if(period==="year")switcher=`<div class="monthBar">
+    <button onclick="view.reportYear--;render()">‹</button>
+    <div class="m">${view.reportYear} 年</div>
+    <button onclick="view.reportYear++;render()">›</button></div>`;
+  else switcher=`<div class="rangeRow">
+    <input type="date" value="${view.rangeStart}" onchange="view.rangeStart=this.value;render()">
+    <span style="font-weight:900">～</span>
+    <input type="date" value="${view.rangeEnd}" onchange="view.rangeEnd=this.value;render()"></div>
+    ${validRange?"":'<div class="statusLine">⚠️ 開始日期不能晚於結束日期，請調整區間。</div>'}`;
+  let yearTrend="";
+  if(period==="year"){
+    const months=[];
+    for(let m=1;m<=12;m++){
+      const key=view.reportYear+"-"+pad(m);
+      const ml=ledger().entries.filter(e=>monthOf(e.date)===key);
+      months.push({m,
+        inc:ml.filter(e=>e.type==="income").reduce((a,e)=>a+e.amount,0),
+        exp:ml.filter(e=>e.type==="expense").reduce((a,e)=>a+e.amount,0)});
+    }
+    const max=Math.max(1,...months.map(x=>Math.max(x.inc,x.exp)));
+    yearTrend=`<div class="card"><h2>${view.reportYear} 年每月趨勢</h2>
+      ${months.map(x=>`<div class="barRow"><span class="mlab">${x.m} 月</span>
+        <span class="bars">
+          <div class="barTrack"><div class="barFill" style="width:${(x.inc/max*100).toFixed(1)}%;background:var(--blue)"></div></div>
+          <div class="barTrack"><div class="barFill" style="width:${(x.exp/max*100).toFixed(1)}%;background:var(--coral)"></div></div>
+        </span>
+        <span class="mvals"><span style="color:var(--blue)">+${fmt(x.inc)}</span><br><span style="color:var(--coral)">−${fmt(x.exp)}</span></span>
+      </div>`).join("")}
+      <p class="small">藍色＝收入、紅色＝支出</p></div>`;
+  }
+  return `<div class="card">
+    <div class="periodBar">
+      <button class="${period==="month"?"on":""}" onclick="view.reportPeriod='month';render()">月報</button>
+      <button class="${period==="year"?"on":""}" onclick="view.reportPeriod='year';render()">年報</button>
+      <button class="${period==="custom"?"on":""}" onclick="view.reportPeriod='custom';render()">自定義</button>
+    </div>
+    ${switcher}${totalsHtml(list)}
     <div class="toggle">
       <button class="${view.reportType==="expense"?"on-exp":""}" onclick="view.reportType='expense';render()">支出</button>
       <button class="${view.reportType==="income"?"on-inc":""}" onclick="view.reportType='income';render()">收入</button>
@@ -410,6 +719,7 @@ function reportHtml(){
          <span class="nm">${esc(r.name)}</span><span>${fmt(r.amt)}</span>
          <span class="pc">${byCat.total?(r.amt/byCat.total*100).toFixed(1):0}%</span></div>`).join("")}
       </div></div></div>
+  ${yearTrend}
   <div class="card"><h2>依分類</h2>${rowsHtml(byCat)}</div>
   <div class="card"><h2>依付款方式（標籤）</h2>${rowsHtml(byTag)}</div>`;
 }
@@ -419,13 +729,22 @@ function settingsHtml(){
   const L=ledger();
   const chipList=(arr,kind)=>`<div class="chips">${arr.map(c=>
     `<span class="chip">${esc(c)}<button onclick="delItem('${kind}','${esc(c)}')">×</button></span>`).join("")}</div>`;
+  const isAdmin=auth&&auth.role==="admin";
   return `
-  <div class="card"><h2>同步</h2>
-    <div class="statusLine">${esc(syncMsg||"—")}</div>
-    <p class="small">資料存在你的 Google Sheet（與旅程規劃共用同一份，記帳只改 ledger 部分，不會動到旅程）。用帶鑰匙的連結開啟就會自動同步；把連結傳給家人，他們也能一起記。</p>
-    <button class="btn wide" onclick="copyShare()">🔗 複製分享連結（含鑰匙）</button>
+  <div class="card"><h2>帳號</h2>
+    <div class="statusLine">目前登入：<b>${esc(auth.username)}</b>${isAdmin?' <span class="badge">管理者</span>':""}<br>${esc(syncMsg||"—")}</div>
+    <p class="small">每個人的帳本在後端分開存放，別人登入自己的帳號也看不到你的。想讓家人用：把這個網頁的網址傳給他（不用鑰匙），再由管理者在下方幫他開帳號，他用自己的帳號密碼登入即可，登入一次就會記住。</p>
+    <button class="btn ghost wide" onclick="copyPlainUrl()">🔗 複製網址（傳給家人）</button>
     <button class="btn ghost wide" onclick="exportCsv()">⬇️ 匯出 CSV</button>
+    <button class="btn danger wide" onclick="logout()">登出</button>
   </div>
+  <div class="card"><h2>更改密碼</h2>
+    <div class="field"><label>目前密碼</label><input type="password" id="cp_old" autocomplete="current-password"></div>
+    <div class="field"><label>新密碼（至少 6 個字元）</label><input type="password" id="cp_new" autocomplete="new-password"></div>
+    <button class="btn wide" onclick="changePassword()">更改密碼</button>
+    <p class="small">改完其他裝置會被登出，這台不用重新登入。</p>
+  </div>
+  ${isAdmin?adminHtml():""}
   <div class="card"><h2>支出分類</h2>${chipList(L.categories.expense,"expense")}
     <div class="addRow"><input id="newExp" placeholder="新增支出分類"><button class="btn" onclick="addItem('expense','newExp')">＋ 加入</button></div></div>
   <div class="card"><h2>收入分類</h2>${chipList(L.categories.income,"income")}
@@ -433,6 +752,77 @@ function settingsHtml(){
   <div class="card"><h2>付款方式（標籤）</h2>${chipList(L.tags,"tags")}
     <div class="addRow"><input id="newTag" placeholder="新增標籤"><button class="btn" onclick="addItem('tags','newTag')">＋ 加入</button></div></div>
   <div class="card"><p class="small">版本 ${VERSION}<br>拍照辨識：照片會經你的同步後端送到 Google Gemini AI 辨識品項與金額，照片存你的 Google Drive。證件照請不要拍。</p></div>`;
+}
+function adminHtml(){
+  const list=adminUsers===null
+    ?'<button class="btn ghost wide" onclick="loadAdminUsers()">載入使用者列表</button>'
+    :(adminUsers.length?adminUsers.map(u=>`
+      <div class="userRow"><span class="un">${esc(u.username)}
+        ${u.role==="admin"?'<span class="badge">管理者</span>':""}
+        ${u.disabled?'<span class="badge off">已停用</span>':""}</span>
+        <button class="btn ghost" onclick="adminReset('${esc(u.username)}')">重設密碼</button>
+        ${u.username!==auth.username?`<button class="btn ${u.disabled?"ghost":"danger"}"
+          onclick="adminDisable('${esc(u.username)}',${u.disabled?"false":"true"})">${u.disabled?"啟用":"停用"}</button>`:""}
+      </div>`).join(""):'<div class="empty">沒有使用者</div>');
+  return `<div class="card"><h2>使用者管理（管理者）</h2>
+    <div class="field"><label>新使用者帳號</label><input type="text" id="au_user" placeholder="2–20 字，中英文或數字"></div>
+    <div class="field"><label>初始密碼（至少 6 個字元，之後他可自己改）</label>
+      <input type="text" id="au_pw" placeholder="設定後告訴對方"></div>
+    <button class="btn wide" onclick="adminAddUser()">＋ 新增使用者</button>
+    <div style="margin-top:12px">${list}</div>
+  </div>`;
+}
+async function loadAdminUsers(){
+  try{
+    const res=await api(authPayload({action:"ledgerAdminList"}));
+    if(res&&res.ok){adminUsers=res.users;render();}
+    else toast(errTw(res&&res.error));
+  }catch(e){toast("連不上伺服器");}
+}
+async function adminAddUser(){
+  const u=document.getElementById("au_user").value.trim();
+  const pw=document.getElementById("au_pw").value;
+  if(!u||!pw){toast("請填帳號和初始密碼");return;}
+  try{
+    const res=await api({action:"ledgerRegister",username:u,password:pw,
+      adminUsername:auth.username,adminToken:auth.token});
+    if(res&&res.ok){toast("使用者「"+u+"」建立成功 ✓");adminUsers=null;loadAdminUsers();}
+    else toast(errTw(res&&res.error));
+  }catch(e){toast("連不上伺服器");}
+}
+async function adminReset(target){
+  const pw=prompt("幫「"+target+"」設定新密碼（至少 6 個字元）：");
+  if(pw===null)return;
+  try{
+    const res=await api(authPayload({action:"ledgerAdminReset",target:target,newPassword:pw}));
+    toast(res&&res.ok?"已重設，請把新密碼告訴對方":"重設失敗："+errTw(res&&res.error));
+  }catch(e){toast("連不上伺服器");}
+}
+async function adminDisable(target,disabled){
+  if(!confirm((disabled?"停用":"啟用")+"「"+target+"」？"+(disabled?"他會立刻被登出。":"")))return;
+  try{
+    const res=await api(authPayload({action:"ledgerAdminDisable",target:target,disabled:disabled}));
+    if(res&&res.ok){toast(disabled?"已停用":"已啟用");loadAdminUsers();}
+    else toast(errTw(res&&res.error));
+  }catch(e){toast("連不上伺服器");}
+}
+async function changePassword(){
+  const oldPw=document.getElementById("cp_old").value;
+  const newPw=document.getElementById("cp_new").value;
+  if(!oldPw||!newPw){toast("請填目前密碼和新密碼");return;}
+  try{
+    const res=await api(authPayload({action:"ledgerChangePassword",oldPassword:oldPw,newPassword:newPw}));
+    if(res&&res.ok){
+      auth.token=res.token;localStorage.setItem("ledgerAuth",JSON.stringify(auth));
+      toast("密碼已更改 ✓");render();
+    }else toast(errTw(res&&res.error));
+  }catch(e){toast("連不上伺服器");}
+}
+function copyPlainUrl(){
+  const url=location.origin+location.pathname;
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(url).then(()=>toast("網址已複製 ✓"),()=>prompt("複製這個網址：",url));
+  else prompt("複製這個網址：",url);
 }
 function addItem(kind,inputId){
   const v=document.getElementById(inputId).value.trim();if(!v)return;
@@ -447,12 +837,6 @@ function delItem(kind,name){
   const i=arr.indexOf(name);if(i>=0)arr.splice(i,1);
   persist();render();
 }
-function copyShare(){
-  const url=location.origin+location.pathname+(accessKey?"#k="+accessKey:"");
-  if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(url).then(()=>toast("分享連結已複製 ✓"),()=>prompt("複製這個連結：",url));
-  else prompt("複製這個連結：",url);
-}
 function exportCsv(){
   const rows=[["日期","類型","分類","金額","付款方式","店家","備註"]];
   ledger().entries.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>
@@ -464,6 +848,32 @@ function exportCsv(){
 }
 
 /* ---------- 拍照辨識 ---------- */
+/* 逐項分類備援：AI 沒給或給的分類不在清單時，依品名關鍵字判斷 */
+const CAT_KEYWORDS=[
+["飲料",/咖啡|拿鐵|美式|茶飲|手搖|珍珠|奶茶|果汁|汽水|可樂|啤酒|紅酒|白酒|飲料|豆漿|牛奶|latte|coffee|tea|juice|cola|beer/i],
+["早餐",/早餐|蛋餅|吐司|三明治|飯糰|包子|饅頭|油條|燒餅|粥|breakfast/i],
+["醫療",/診所|醫院|掛號|看診|牙科|眼科|clinic|hospital/i],
+["藥品",/藥|維他命|感冒|止痛|藥膏|保健|vitamin|medicine/i],
+["寵物",/貓|狗|寵物|飼料|貓砂|pet/i],
+["美容",/洗髮|沐浴|化妝|口紅|面膜|保養|防曬|香水|shampoo|cosmetic/i],
+["衣物",/衣|褲|鞋|襪|帽|外套|裙|shirt|pants|shoes|dress/i],
+["生活用品",/衛生紙|清潔|洗衣|垃圾袋|電池|牙膏|牙刷|毛巾|洗碗|tissue|detergent/i],
+["交通",/車票|高鐵|台鐵|捷運|公車|悠遊|油資|ticket|train|metro/i],
+["計程車",/計程車|uber|taxi|grab|bolt/i],
+["加油",/汽油|柴油|加油|gasoline|fuel/i],
+["停車",/停車|parking/i],
+["娛樂",/遊戲|ktv|唱歌|展覽|演唱會|game/i],
+["電影",/電影|影城|movie|cinema/i],
+["運動",/健身|球場|泳池|瑜珈|gym|yoga/i],
+["教育",/書|課程|學費|文具|筆|book|course/i],
+["禮物",/禮物|禮盒|gift/i],
+["餐飲",/飯|麵|便當|披薩|漢堡|壽司|火鍋|燒肉|雞排|滷味|沙拉|湯|餐|食|餅|蛋糕|麵包|冰淇淋|水果|蔬菜|肉|魚|蝦|蛋|rice|noodle|pizza|burger|sushi|food|cake|bread/i]
+];
+function classifyItem(name){
+  const cats=ledger().categories.expense;
+  for(const[cat,re]of CAT_KEYWORDS)if(cats.includes(cat)&&re.test(name||""))return cat;
+  return cats.includes("其他")?"其他":cats[0];
+}
 function compressImage(file,maxPx){
   return new Promise((res,rej)=>{
     const img=new Image(),url=URL.createObjectURL(file);
@@ -481,41 +891,47 @@ function compressImage(file,maxPx){
 async function handlePhoto(file){
   if(!file)return;
   ocrState={items:[],total:null,store:"",photoUrl:"",preview:"",status:"AI 辨識中…（約幾秒）",
-    cat:ledger().categories.expense[0],tag:ledger().tags[0],date:today()};
+    tag:ledger().tags[0],date:today()};
   openOcrModal();
   let dataUrl;
   try{dataUrl=await compressImage(file,1600);}
   catch(e){ocrState.status="照片讀取失敗，請換一張或手動記帳。";openOcrModal();return;}
   if(!ocrState)return;ocrState.preview=dataUrl;openOcrModal();
-  if(!accessKey){
-    ocrState.status="沒有鑰匙連結，無法用 AI 辨識。可以手動在下面加品項，或用家人分享連結重新開啟。";
-    ocrState.items=[{name:"",amount:""}];openOcrModal();return;
+  if(!auth){
+    ocrState.status="尚未登入，無法用 AI 辨識。可以手動在下面加品項。";
+    ocrState.items=[{name:"",amount:"",cat:classifyItem("")}];openOcrModal();return;
   }
   // 背景上傳照片到 Drive（失敗不擋記帳）
   fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
-    body:JSON.stringify({key:accessKey,action:"uploadPhoto",
+    body:JSON.stringify(authPayload({action:"uploadPhoto",
       name:"ledger-"+new Date().toISOString().replace(/[:.]/g,"-")+".jpg",
-      mime:"image/jpeg",data:dataUrl.split(",")[1]||""})})
+      mime:"image/jpeg",data:dataUrl.split(",")[1]||""}))})
     .then(r=>r.json()).then(res=>{if(res&&res.ok&&res.url&&ocrState)ocrState.photoUrl=res.url;})
     .catch(()=>{});
   try{
     const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
-      body:JSON.stringify({key:accessKey,action:"ocrPhoto",kind:"expense",
-        mime:"image/jpeg",data:dataUrl.split(",")[1]||"",dest:""})});
+      body:JSON.stringify(authPayload({action:"ocrPhoto",kind:"expense",
+        mime:"image/jpeg",data:dataUrl.split(",")[1]||"",dest:"",
+        categories:ledger().categories.expense}))});
     const res=await r.json();
     if(!ocrState)return;
     if(!res||res.ok!==true||!res.result)throw new Error((res&&res.error)||"辨識失敗");
     const result=res.result;
+    const expCats=ledger().categories.expense;
     ocrState.items=(Array.isArray(result.items)?result.items:[])
-      .map(i=>({name:String(i.name||i.original||"").trim(),amount:i.amount==null?"":i.amount}))
+      .map(i=>{
+        const nm=String(i.name||i.original||"").trim();
+        return{name:nm,amount:i.amount==null?"":i.amount,
+          cat:expCats.includes(i.category)?i.category:classifyItem(nm)};
+      })
       .filter(i=>i.name||i.amount!=="");
     ocrState.total=result.total==null?null:+result.total;
     ocrState.store=String(result.store||"").trim();
     if(!ocrState.items.length){
-      ocrState.items=[{name:"",amount:ocrState.total==null?"":ocrState.total}];
+      ocrState.items=[{name:"",amount:ocrState.total==null?"":ocrState.total,cat:classifyItem("")}];
       ocrState.status="沒辨識出品項，請手動填寫（照片盡量讓收據佔滿畫面、光線充足）。";
     }else{
-      ocrState.status="辨識完成，請確認品項與金額，可直接修改。";
+      ocrState.status="辨識完成，每項已個別判斷分類，請確認品項、金額與分類，可直接修改。";
     }
   }catch(e){
     if(!ocrState)return;
@@ -523,7 +939,7 @@ async function handlePhoto(file){
     ocrState.status=msg==="no_ai_key"
       ?"後端還沒設定 AI 金鑰，無法辨識。請手動填寫品項與金額。"
       :"AI 辨識失敗（"+msg+"），請手動填寫品項與金額，或重拍一次。";
-    if(!ocrState.items.length)ocrState.items=[{name:"",amount:""}];
+    if(!ocrState.items.length)ocrState.items=[{name:"",amount:"",cat:classifyItem("")}];
   }
   openOcrModal();
 }
@@ -538,18 +954,20 @@ function openOcrModal(){
     <div class="statusLine">${esc(ocrState.status)}</div>
     <div id="ocrItems">${ocrState.items.map((i,idx)=>`
       <div class="ocrItem">
-        <input type="text" placeholder="品項" value="${esc(i.name)}" oninput="ocrState.items[${idx}].name=this.value">
+        <input type="text" placeholder="品項" value="${esc(i.name)}"
+          oninput="ocrState.items[${idx}].name=this.value"
+          onchange="if(!ocrState.items[${idx}].catManual){ocrState.items[${idx}].cat=classifyItem(this.value);openOcrModal();}">
+        <select aria-label="分類" onchange="ocrState.items[${idx}].cat=this.value;ocrState.items[${idx}].catManual=true">
+          ${L.categories.expense.map(c=>`<option ${c===i.cat?"selected":""}>${esc(c)}</option>`).join("")}
+        </select>
         <input type="number" inputmode="decimal" placeholder="金額" value="${i.amount}"
           oninput="ocrState.items[${idx}].amount=this.value;refreshOcrSum()">
         <button onclick="ocrState.items.splice(${idx},1);openOcrModal()">✕</button>
       </div>`).join("")}</div>
-    <button class="btn ghost" onclick="ocrState.items.push({name:'',amount:''});openOcrModal()">＋ 加一項</button>
+    <button class="btn ghost" onclick="ocrState.items.push({name:'',amount:'',cat:classifyItem('')});openOcrModal()">＋ 加一項</button>
     <div class="statusLine" id="ocrSumLine" style="margin-top:10px">品項合計 <b>${fmt(sum)}</b>${ocrState.total==null?"":`／收據總額 <b>${fmt(ocrState.total)}</b>${diff===0?" ✓ 相符":"（差 "+fmt(diff)+"）"}`}</div>
     <div class="field"><label>店家</label><input type="text" id="o_store" value="${esc(ocrState.store)}"
       oninput="ocrState.store=this.value"></div>
-    <div class="field"><label>分類（全部品項同一分類）</label>
-      <select id="o_cat" onchange="ocrState.cat=this.value">${L.categories.expense.map(c=>
-        `<option ${c===ocrState.cat?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
     <div class="field"><label>付款方式</label>
       <select id="o_tag" onchange="ocrState.tag=this.value">${L.tags.map(t=>
         `<option ${t===ocrState.tag?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
@@ -571,7 +989,7 @@ function saveOcr(){
   if(!items.length){toast("至少要有一項金額大於 0");return;}
   const L=ledger();
   items.forEach(i=>L.entries.push({id:uid(),date:ocrState.date||today(),type:"expense",
-    category:ocrState.cat,amount:Math.round(parseFloat(i.amount)*100)/100,
+    category:i.cat||classifyItem(i.name),amount:Math.round(parseFloat(i.amount)*100)/100,
     tag:ocrState.tag,note:i.name.trim(),store:ocrState.store.trim(),photo:ocrState.photoUrl||""}));
   ocrState=null;closeModal();persist();render();toast("記入 "+items.length+" 筆 ✓");
 }
