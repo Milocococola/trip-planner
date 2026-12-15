@@ -340,7 +340,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v22 2026-12-16";
+const VERSION="v23 2026-12-16";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -523,32 +523,33 @@ function loginHtml(){
 }
 
 /* ---------- 記帳主畫面（） ---------- */
-/* 分類排序：最近用過的排前面（支出/收入分開記）。
-   catRecent 存最後使用時間戳並隨帳本同步；沒有紀錄的分類用該分類
-   最新一筆紀錄的日期推估（未來日期的紀錄以今天為上限，避免霸榜）；
-   從沒用過的維持原順序排在後面。選中的分類固定在最上面。 */
+/* 分類排序（權重制）：點選分類不重排，只有真的記帳存檔才提高優先。
+   分數 = 每筆紀錄依年齡加權：7天內×3、30天內×2、90天內×1、更舊×0.2
+   （未來日期以今天計）；catRecent（存檔時間戳）24小時內再 +2、7天內 +1，
+   讓剛記的分類往前但不直接跳第一。穩定排序：同分維持原順序，
+   往前排時其他分類自然往後退一位，不與第一名交換。支出/收入分開。 */
 function touchCat(type,cat,ts){
   if(!cat)return;
   ledger().catRecent[type][cat]=ts||Date.now();
 }
-function sortedCats(type,pin){
-  const L=ledger(),list=L.categories[type],recent=L.catRecent[type];
-  const derived={};
-  const todayStr=today();
-  L.entries.forEach((e,i)=>{
-    if(e.type!==type||recent[e.category])return;
-    const d=e.date>todayStr?todayStr:e.date;
-    const score=Date.parse(d+"T00:00:00")+i; // 同日以紀錄順序分先後
-    if(!(derived[e.category]>=score))derived[e.category]=score;
+function catScores(type){
+  const L=ledger(),scores={},now=Date.now(),todayMs=Date.parse(today()+"T00:00:00");
+  L.entries.forEach(e=>{
+    if(e.type!==type)return;
+    const age=Math.max(0,(todayMs-Date.parse((e.date||today())+"T00:00:00"))/86400000);
+    const w=age<=7?3:age<=30?2:age<=90?1:0.2;
+    scores[e.category]=(scores[e.category]||0)+w;
   });
-  const score=c=>recent[c]||derived[c]||0;
-  const sorted=list.map((c,i)=>({c,i})).sort((a,b)=>(score(b.c)-score(a.c))||(a.i-b.i)).map(x=>x.c);
-  const pinCat=pin===undefined?(type===view.type?view.cat:null):pin;
-  if(pinCat&&sorted.includes(pinCat)){
-    sorted.splice(sorted.indexOf(pinCat),1);
-    sorted.unshift(pinCat);
-  }
-  return sorted;
+  Object.entries(L.catRecent[type]||{}).forEach(([c,ts])=>{
+    const ageH=(now-ts)/3600000;
+    if(ageH<=24)scores[c]=(scores[c]||0)+2;
+    else if(ageH<=168)scores[c]=(scores[c]||0)+1;
+  });
+  return scores;
+}
+function sortedCats(type){
+  const list=ledger().categories[type],scores=catScores(type);
+  return list.map((c,i)=>({c,i})).sort((a,b)=>((scores[b.c]||0)-(scores[a.c]||0))||(a.i-b.i)).map(x=>x.c);
 }
 function cats(){return sortedCats(view.type);}
 function renderTabs(){
@@ -679,8 +680,8 @@ function entryHtml(e){
     </span>
   </div>`;
 }
-function setType(t){view.type=t;view.cat=sortedCats(t,null)[0];view.addingCat=false;render();}
-function setCat(c){view.cat=c;render();}
+function setType(t){view.type=t;view.cat=sortedCats(t)[0];view.addingCat=false;render();}
+function setCat(c){view.cat=c;render();const el=document.querySelector('.catwheel button.sel');if(el)el.scrollIntoView({block:'nearest'});}
 function startAddCat(){view.addingCat=true;render();}
 function cancelAddCat(){view.addingCat=false;render();}
 function confirmAddCat(){
@@ -689,7 +690,6 @@ function confirmAddCat(){
   if(!name){toast("先輸入分類名稱");if(inp)inp.focus();return;}
   const arr=ledger().categories[view.type];
   if(!arr.includes(name))arr.push(name);
-  touchCat(view.type,name);
   view.cat=name;view.addingCat=false;
   persist();render();toast("已加入分類「"+name+"」✓");
 }
