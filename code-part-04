@@ -1,8 +1,3 @@
-  var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    var user = ledgerAuth_(payload.username, payload.token);
-    if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
     if (!constEq_(sha256Hex_(user.salt + String(payload.oldPassword || '')), user.hash)) {
       return jsonOut_({ ok: false, error: 'bad_login' });
     }
@@ -23,14 +18,15 @@
 
 function ledgerAdmin_(payload) {
   var user = ledgerAuth_(payload.username, payload.token);
-  if (!user || user.role !== 'admin') return null;
+  // 只有 scott790502 本人可管理其他帳號，不看試算表裡存的 role
+  if (!user || user.username !== LEDGER_ADMIN_USERNAME) return null;
   return user;
 }
 
 function ledgerAdminList_(payload) {
   if (!ledgerAdmin_(payload)) return jsonOut_({ ok: false, error: 'unauthorized' });
   var users = readLedgerUsers_().map(function (u) {
-    return { username: u.username, role: u.role, disabled: u.disabled, createdAt: u.createdAt };
+    return { username: u.username, role: ledgerRole_(u.username), disabled: u.disabled, createdAt: u.createdAt };
   });
   return jsonOut_({ ok: true, users: users });
 }

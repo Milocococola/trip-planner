@@ -1,19 +1,14 @@
+
+function ledgerRegister_(payload) {
+  var username = String(payload.username || '').trim();
+  var password = String(payload.password || '');
+  if (!validUsername_(username)) return jsonOut_({ ok: false, error: 'invalid_username' });
   if (!validPassword_(password)) return jsonOut_({ ok: false, error: 'weak_password' });
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     var users = readLedgerUsers_();
-    var role = 'user';
-    if (!users.length) {
-      role = 'admin'; // 第一位註冊者成為管理者
-    } else {
-      var admin = ledgerAuth_(
-        payload.adminUsername || payload.authUsername,
-        payload.adminToken || payload.authToken);
-      if (!admin || admin.role !== 'admin') {
-        return jsonOut_({ ok: false, error: 'register_closed' });
-      }
-    }
+    var role = ledgerRole_(username); // 開放註冊；只有 scott790502 是管理者
     if (findLedgerUser_(users, username)) {
       return jsonOut_({ ok: false, error: 'username_taken' });
     }
@@ -55,7 +50,7 @@ function ledgerLogin_(payload) {
       setUserCell_(user, 9, 0);
     }
     var token = issueToken_(user);
-    return jsonOut_({ ok: true, username: user.username, token: token, role: user.role });
+    return jsonOut_({ ok: true, username: user.username, token: token, role: ledgerRole_(user.username) });
   } finally {
     lock.releaseLock();
   }
@@ -109,7 +104,7 @@ function ledgerGet_(payload) {
   lock.waitLock(10000);
   try {
     var ledger = readLedgerData_(user.username);
-    if (!ledger && user.role === 'admin') {
+    if (!ledger && user.username === LEDGER_ADMIN_USERNAME) {
       /* v1 單人版資料存在共用物件的 data.ledger，admin 首次登入自動繼承 */
       try {
         var raw = getSheet_().getRange(CELL).getValue();
@@ -148,3 +143,8 @@ function ledgerSave_(payload) {
 }
 
 function ledgerChangePassword_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var user = ledgerAuth_(payload.username, payload.token);
+    if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });

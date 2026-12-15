@@ -21,21 +21,22 @@
  *                       每位使用者一列，帳本 JSON 以 40000 字元分塊存
  *                       B 欄起（避開單一儲存格 5 萬字元上限）。
  * 這些 action 不需要 ACCESS_KEY，改以帳號密碼或帳號+token 驗證：
- *   ledgerRegister {username,password[,adminUsername,adminToken]}
- *       尚無任何使用者時可註冊（第一位成為 admin）；之後只有 admin
- *       帶自己的帳號+token 才能新增使用者。回 {ok,username,token,role}
+ *   ledgerRegister {username,password}
+ *       開放任何人自由註冊，不需管理者核准。唯一管理者是帳號
+ *       scott790502（role=admin），其他人一律 role=user。
+ *       回 {ok,username,token,role}
  *   ledgerLogin {username,password} → {ok,username,token,role}
  *       帳號不存在/密碼錯/已停用一律回 {ok:false,error:'bad_login'}；
  *       連續失敗 10 次鎖定 10 分鐘。
  *   ledgerGet {username,token} → {ok,ledger}
- *       admin（第一位使用者）帳本為空時，自動繼承舊共用資料的
+ *       管理者 scott790502 帳本為空時，自動繼承舊共用資料的
  *       data.ledger（v1 單人版資料）並寫入自己的 ledgerData 列。
  *   ledgerSave {username,token,ledger} → {ok,savedAt}（上限約 2MB）
  *   ledgerChangePassword {username,token,oldPassword,newPassword}
  *       → {ok,token}（舊 token 全部失效）
- *   ledgerAdminList {username,token}（admin）→ {ok,users:[...]}（不含雜湊）
- *   ledgerAdminReset {username,token,target,newPassword}（admin）
- *   ledgerAdminDisable {username,token,target,disabled}（admin，不可停用自己）
+ *   ledgerAdminList {username,token}（僅 scott790502）→ {ok,users:[...]}（不含雜湊）
+ *   ledgerAdminReset {username,token,target,newPassword}（僅 scott790502）
+ *   ledgerAdminDisable {username,token,target,disabled}（僅 scott790502，不可停用自己）
  * ocrPhoto / uploadPhoto 除了 ACCESS_KEY，也接受記帳帳號+token。
  */
 
@@ -43,6 +44,10 @@ var LEDGER_USERS_SHEET = 'ledgerUsers';
 var LEDGER_DATA_SHEET = 'ledgerData';
 var LEDGER_CHUNK = 40000;
 var LEDGER_MAX_JSON = 2000000;
+var LEDGER_ADMIN_USERNAME = 'scott790502'; // 唯一管理者，其他帳號不可管理他人
+function ledgerRole_(username) {
+  return username === LEDGER_ADMIN_USERNAME ? 'admin' : 'user';
+}
 
 function getOrCreateSheet_(name) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -143,8 +148,3 @@ function validPassword_(p) {
   p = String(p || '');
   return p.length >= 6 && p.length <= 100;
 }
-
-function ledgerRegister_(payload) {
-  var username = String(payload.username || '').trim();
-  var password = String(payload.password || '');
-  if (!validUsername_(username)) return jsonOut_({ ok: false, error: 'invalid_username' });
