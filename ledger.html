@@ -209,6 +209,12 @@ nav.tabs{background:#111;border-top-color:#2c2c2e}nav.tabs button{color:#8e8e93}
 .legend div:active{background:#242426}
 .photoIcons button{width:38px;height:38px;border-radius:50%;background:#1c1c1e;border:1px solid #333;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;color:#f2f2f7}
 .photoIcons .spacer{flex:1}
+.fxChip{display:flex;align-items:center;gap:4px;height:38px;padding:0 4px 0 10px;border-radius:19px;background:#1c1c1e;border:1px solid #333}
+.fxChip select{background:transparent;border:0;color:#00b8a9;font-size:14px;font-weight:900;appearance:none;-webkit-appearance:none;cursor:pointer;padding:4px 0}
+.fxChip .fxRate{border:0;background:transparent;color:#8e8e93;font-size:11.5px;font-weight:700;cursor:pointer;padding:4px 2px;white-space:nowrap}
+.fxChip .fxRefresh{width:28px;height:28px;border:0;border-radius:50%;background:#242426;color:#00b8a9;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+body.recordMode .fxChip{height:32px}
+body.recordMode .fxChip .fxRefresh{width:24px;height:24px;font-size:13px}
 .recRow{padding:11px 2px;border-bottom:1px solid #2c2c2e}
 .recRow .top{display:flex;align-items:center;gap:8px}
 .recRow .nm{flex:1;font-weight:900;font-size:16px;min-width:0}
@@ -305,7 +311,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v13 2026-12-16";
+const VERSION="v15 2026-12-16";
 /* 主畫面 app 可能停在舊版快取：開啟時（有網路才）抓最新版比對版本戳，
    有新版就自動換到 ?v=<新版>；sessionStorage 記住已嘗試的版本，避免無限重載。 */
 (function checkForUpdate(){
@@ -342,7 +348,7 @@ let ledgerData=null;     // 目前登入者的帳本（後端依帳號分開存�
 let loadedRemote=false;  // 沒成功讀到雲端前不回存，避免覆蓋雲端帳本
 let syncMsg="";
 let loginMode="login",loginErr="",adminUsers=null;
-let view={tab:"record",type:"expense",cat:"餐飲",amount:"",date:today(),tag:"",note:"",addingCat:false,month:monthOf(today()),reportType:"expense",search:"",
+let view={tab:"record",type:"expense",cat:"餐飲",amount:"",currency:(()=>{try{return localStorage.getItem("ledgerCurrency")||"TWD";}catch(e){return "TWD";}})(),date:today(),tag:"",note:"",addingCat:false,month:monthOf(today()),reportType:"expense",search:"",
   reportPeriod:"month",dailyMode:"pct",reportYear:new Date().getFullYear(),rangeStart:monthOf(today())+"-01",rangeEnd:today(),searchLimit:200};
 let ocrState=null; // {items:[{name,amount,cat}],total,store,photoUrl,preview,status,tag,date}
 
@@ -361,6 +367,9 @@ function ledger(){
   if(!Array.isArray(L.categories.income)||!L.categories.income.length)L.categories.income=DEF_INC.slice();
   if(!Array.isArray(L.tags)||!L.tags.length)L.tags=DEF_TAGS.slice();
   if(!Array.isArray(L.recurring))L.recurring=[];
+  if(!L.catRecent||typeof L.catRecent!=="object")L.catRecent={};
+  if(!L.catRecent.expense||typeof L.catRecent.expense!=="object")L.catRecent.expense={};
+  if(!L.catRecent.income||typeof L.catRecent.income!=="object")L.catRecent.income={};
   return L;
 }
 function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.style.pointerEvents="none";t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200);}
@@ -467,7 +476,34 @@ function loginHtml(){
 }
 
 /* ---------- 記帳主畫面（） ---------- */
-function cats(){return ledger().categories[view.type];}
+/* 分類排序：最近用過的排前面（支出/收入分開記）。
+   catRecent 存最後使用時間戳並隨帳本同步；沒有紀錄的分類用該分類
+   最新一筆紀錄的日期推估（未來日期的紀錄以今天為上限，避免霸榜）；
+   從沒用過的維持原順序排在後面。選中的分類固定在最上面。 */
+function touchCat(type,cat,ts){
+  if(!cat)return;
+  ledger().catRecent[type][cat]=ts||Date.now();
+}
+function sortedCats(type,pin){
+  const L=ledger(),list=L.categories[type],recent=L.catRecent[type];
+  const derived={};
+  const todayStr=today();
+  L.entries.forEach((e,i)=>{
+    if(e.type!==type||recent[e.category])return;
+    const d=e.date>todayStr?todayStr:e.date;
+    const score=Date.parse(d+"T00:00:00")+i; // 同日以紀錄順序分先後
+    if(!(derived[e.category]>=score))derived[e.category]=score;
+  });
+  const score=c=>recent[c]||derived[c]||0;
+  const sorted=list.map((c,i)=>({c,i})).sort((a,b)=>(score(b.c)-score(a.c))||(a.i-b.i)).map(x=>x.c);
+  const pinCat=pin===undefined?(type===view.type?view.cat:null):pin;
+  if(pinCat&&sorted.includes(pinCat)){
+    sorted.splice(sorted.indexOf(pinCat),1);
+    sorted.unshift(pinCat);
+  }
+  return sorted;
+}
+function cats(){return sortedCats(view.type);}
 function renderTabs(){
   const tabs=[["record","📖","帳本",null],["ledger","📊","日報",null],
     ["report","🗓️","月報","month"],["report","🗂️","自定義","custom"],["settings","⚙️","更多",null]];
@@ -540,6 +576,7 @@ function recordHtml(){
     <button title="搜尋" onclick="openSearch()">🔍</button>
     <button title="週期付款" onclick="goRecurring()">🔁</button>
     <span class="spacer"></span>
+    ${fxChipHtml()}
     <label for="camInput" title="拍照記帳">📷</label>
     <label for="albumInput" title="選取照片">🖼️</label>
   </div>
@@ -587,7 +624,7 @@ function entryHtml(e){
     </span>
   </div>`;
 }
-function setType(t){view.type=t;view.cat=ledger().categories[t][0];view.addingCat=false;render();}
+function setType(t){view.type=t;view.cat=sortedCats(t,null)[0];view.addingCat=false;render();}
 function setCat(c){view.cat=c;render();}
 function startAddCat(){view.addingCat=true;render();}
 function cancelAddCat(){view.addingCat=false;render();}
@@ -595,8 +632,9 @@ function confirmAddCat(){
   const inp=document.getElementById("newCatInput");
   const name=inp?inp.value.trim():"";
   if(!name){toast("先輸入分類名稱");if(inp)inp.focus();return;}
-  const arr=cats();
+  const arr=ledger().categories[view.type];
   if(!arr.includes(name))arr.push(name);
+  touchCat(view.type,name);
   view.cat=name;view.addingCat=false;
   persist();render();toast("已加入分類「"+name+"」✓");
 }
@@ -684,10 +722,19 @@ function evalAmount(expr){
 }
 function amountDispHtml(){
   const expr=view.amount||"";
-  if(!expr)return "0";
-  if(expr!=="-"&&!/[+\-×÷]/.test(expr.slice(1)))return fmt(parseFloat(expr)||0);
+  const cur=curInfo(view.currency);
+  const fxLine=v=>{
+    if(view.currency==="TWD"||isNaN(v))return "";
+    const twd=convertToTwd(v,twdPerUnit(view.currency));
+    return `<span class="expr">${cur.symbol}${fmt(v)} ≈ ${twd==null?"NT$ —（匯率未載入）":"NT$"+fmt(twd)}</span>`;
+  };
+  if(!expr)return "0"+fxLine(0);
+  if(expr!=="-"&&!/[+\-×÷]/.test(expr.slice(1))){
+    const v=parseFloat(expr)||0;
+    return (view.currency==="TWD"?"":cur.symbol)+fmt(v)+fxLine(v);
+  }
   const v=evalAmount(expr);
-  return `<span class="expr">${esc(expr.replace(/-/g,"−"))}</span>${isNaN(v)?"—":"＝ "+fmt(v)}`;
+  return `<span class="expr">${esc(expr.replace(/-/g,"−"))}</span>${isNaN(v)?"—":"＝ "+(view.currency==="TWD"?"":cur.symbol)+fmt(v)}${fxLine(v)}`;
 }
 function refreshAmount(){
   const d=document.getElementById("amountDisp");
@@ -726,12 +773,109 @@ function saveEntry(){
   const amt=evalAmount(view.amount);
   if(isNaN(amt)){toast("算式還沒完成，檢查一下");return;}
   if(amt<=0){toast("先輸入金額");return;}
+  let twdAmt=Math.round(amt*100)/100;
+  let note=document.getElementById("f_note").value.trim();
+  if(view.currency!=="TWD"){
+    const twd=convertToTwd(amt,twdPerUnit(view.currency));
+    if(twd==null){toast("匯率還沒載入，點 ↻ 更新或點匯率手動輸入");return;}
+    twdAmt=twd;
+    const orig=origLabel(amt,view.currency);
+    note=note?note+"（"+orig+"）":orig;
+  }
   const L=ledger();
   L.entries.push({id:uid(),date:view.date||today(),
-    type:view.type,category:view.cat,amount:Math.round(amt*100)/100,
+    type:view.type,category:view.cat,amount:twdAmt,
     tag:document.getElementById("f_tag").value,
-    note:document.getElementById("f_note").value.trim(),store:"",photo:""});
-  view.amount="";view.note="";persist();render();toast("記好了 ✓");
+    note:note,store:"",photo:""});
+  touchCat(view.type,view.cat);
+  view.amount="";view.note="";persist();render();
+  toast(view.currency==="TWD"?"記好了 ✓":"記好了 ✓ NT$"+fmt(twdAmt));
+}
+
+/* ---------- 幣別換算：輸入外幣，自動轉台幣記帳 ----------
+   匯率來源 open.er-api.com/v6/latest/TWD（rates[code]=1 台幣換多少外幣，
+   所以 1 外幣 = 1/rates[code] 台幣）。快取在 localStorage，12 小時內不重抓；
+   離線用上次匯率，也可點匯率數字手動輸入（手動值優先）。 */
+const CURRENCIES=[
+  {code:"TWD",symbol:"NT$",name:"台幣"},{code:"THB",symbol:"฿",name:"泰銖"},
+  {code:"JPY",symbol:"¥",name:"日圓"},{code:"KRW",symbol:"₩",name:"韓元"},
+  {code:"USD",symbol:"$",name:"美元"},{code:"EUR",symbol:"€",name:"歐元"},
+  {code:"HKD",symbol:"HK$",name:"港幣"},{code:"CNY",symbol:"¥",name:"人民幣"},
+  {code:"SGD",symbol:"S$",name:"新加坡幣"},{code:"CAD",symbol:"C$",name:"加幣"},
+  {code:"AUD",symbol:"A$",name:"澳幣"},{code:"VND",symbol:"₫",name:"越南盾"},
+  {code:"GBP",symbol:"£",name:"英鎊"},{code:"PHP",symbol:"₱",name:"披索"},
+  {code:"MYR",symbol:"RM",name:"馬幣"},{code:"IDR",symbol:"Rp",name:"印尼盾"}];
+function curInfo(code){return CURRENCIES.find(c=>c.code===code)||CURRENCIES[0];}
+function convertToTwd(amount,twdPer){ // 純換算：外幣金額 ×（1 外幣換多少台幣），四捨五入到元
+  if(!isFinite(amount)||!twdPer||!isFinite(twdPer)||twdPer<=0)return null;
+  return Math.round(amount*twdPer);
+}
+function origLabel(amount,code){
+  const c=curInfo(code);
+  const ambiguous=["¥","$"].includes(c.symbol);
+  return c.symbol+fmt(amount)+(ambiguous?" "+code:"");
+}
+let fxCache=null;try{fxCache=JSON.parse(localStorage.getItem("ledgerFxRates"));}catch(e){}
+let fxManual={};try{fxManual=JSON.parse(localStorage.getItem("ledgerFxManual"))||{};}catch(e){}
+let fxFetching=false;
+function twdPerUnit(code){ // 1 單位外幣 = 多少台幣；手動匯率優先，其次快取
+  if(code==="TWD")return 1;
+  if(fxManual[code]>0)return fxManual[code];
+  const r=fxCache&&fxCache.rates&&fxCache.rates[code];
+  return r>0?1/r:null;
+}
+function fxRateText(code){
+  if(code==="TWD")return "";
+  const per=twdPerUnit(code);
+  if(per==null)return "匯率?";
+  const shown=per>=0.1?per.toFixed(per>=10?2:4).replace(/0+$/,"").replace(/\.$/,""):per.toPrecision(2);
+  return "1"+curInfo(code).symbol+"≈"+shown+(fxManual[code]>0?"*":"");
+}
+function fxChipHtml(){
+  const code=view.currency;
+  if(code!=="TWD")setTimeout(()=>fetchFxRates(false),0);
+  return `<span class="fxChip" title="輸入幣別，自動換算台幣">
+    <select id="fx_cur" aria-label="幣別" onchange="setCurrency(this.value)">${CURRENCIES.map(c=>
+      `<option value="${c.code}" ${c.code===code?"selected":""}>${c.symbol} ${c.code}</option>`).join("")}</select>
+    ${code==="TWD"?"":`<button class="fxRate" id="fxRateBtn" title="點按手動輸入匯率" onclick="editFxRate()">${fxRateText(code)}</button>
+    <button class="fxRefresh" title="更新匯率" onclick="fetchFxRates(true)">↻</button>`}
+  </span>`;
+}
+function setCurrency(code){
+  view.currency=code;
+  try{localStorage.setItem("ledgerCurrency",code);}catch(e){}
+  render();
+  if(code!=="TWD")fetchFxRates(false);
+}
+async function fetchFxRates(force){
+  if(fxFetching)return;
+  const fresh=fxCache&&fxCache.ts&&(Date.now()-fxCache.ts<12*3600*1000);
+  if(fresh&&!force)return;
+  if(!navigator.onLine){if(force)toast("離線中，用上次匯率");return;}
+  fxFetching=true;
+  try{
+    const r=await fetch("https://open.er-api.com/v6/latest/TWD");
+    const d=await r.json();
+    if(d&&d.rates){
+      fxCache={rates:d.rates,ts:Date.now()};
+      try{localStorage.setItem("ledgerFxRates",JSON.stringify(fxCache));}catch(e){}
+      const b=document.getElementById("fxRateBtn");
+      if(b)b.textContent=fxRateText(view.currency);
+      refreshAmount();
+      if(force)toast("匯率已更新 ✓");
+    }else if(force)toast("匯率更新失敗，用上次匯率");
+  }catch(e){if(force)toast("匯率更新失敗，用上次匯率");}
+  fxFetching=false;
+}
+function editFxRate(){
+  const code=view.currency;if(code==="TWD")return;
+  const cur=twdPerUnit(code);
+  const v=prompt("手動匯率：1 "+code+" = 多少台幣？\n（留空清除，改用自動匯率）",cur==null?"":String(Math.round(cur*10000)/10000));
+  if(v===null)return;
+  const n=parseFloat(v);
+  if(v.trim()===""||!(n>0))delete fxManual[code];else fxManual[code]=n;
+  try{localStorage.setItem("ledgerFxManual",JSON.stringify(fxManual));}catch(e){}
+  render();
 }
 
 /* ---------- 編輯/刪除單筆 ---------- */
@@ -772,6 +916,7 @@ function updateEntry(id){
   e.tag=document.getElementById("e_tag").value;
   e.store=document.getElementById("e_store").value.trim();
   e.note=document.getElementById("e_note").value.trim();
+  touchCat(e.type,e.category);
   closeModal();persist();render();toast("已更新 ✓");
 }
 let lastDeleted=null;
@@ -1478,9 +1623,14 @@ function saveOcr(){
   const items=ocrState.items.filter(i=>(parseFloat(i.amount)||0)>0);
   if(!items.length){toast("至少要有一項金額大於 0");return;}
   const L=ledger();
-  items.forEach(i=>L.entries.push({id:uid(),date:ocrState.date||today(),type:"expense",
-    category:i.cat||classifyItem(i.name),amount:Math.round(parseFloat(i.amount)*100)/100,
-    tag:ocrState.tag,note:i.name.trim(),store:ocrState.store.trim(),photo:ocrState.photoUrl||""}));
+  const baseTs=Date.now();
+  items.forEach((i,idx)=>{
+    const cat=i.cat||classifyItem(i.name);
+    L.entries.push({id:uid(),date:ocrState.date||today(),type:"expense",
+      category:cat,amount:Math.round(parseFloat(i.amount)*100)/100,
+      tag:ocrState.tag,note:i.name.trim(),store:ocrState.store.trim(),photo:ocrState.photoUrl||""});
+    touchCat("expense",cat,baseTs+idx);
+  });
   ocrState=null;closeModal();persist();render();toast("記入 "+items.length+" 筆 ✓");
 }
 
