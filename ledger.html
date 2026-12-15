@@ -344,7 +344,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v28 2026-12-16";
+const VERSION="v29 2026-12-16";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -1817,6 +1817,9 @@ async function handlePhoto(file){
 function ocrSum(){return ocrState.items.reduce((s,i)=>s+(parseFloat(i.amount)||0),0);} // 合計顯示整數，記入時逐項四捨五入
 function openOcrModal(){
   if(!ocrState)return;
+  // 刪除／新增／編輯品項會重繪彈窗；若 OCR 彈窗已開著，保留捲動位置，不要跳回最前面
+  const prevModal=document.querySelector("#modalRoot .modal");
+  const keepScroll=(prevModal&&prevModal.querySelector("#ocrItems"))?prevModal.scrollTop:0;
   const L=ledger(),sum=ocrSum();
   const diff=ocrState.total==null?null:roundAmt(sum)-roundAmt(ocrState.total);
   openModal(`
@@ -1857,7 +1860,7 @@ function openOcrModal(){
       <button class="btn ghost" onclick="closeModal()">取消</button>
       <button class="btn" onclick="saveOcr()">全部記入 ✓</button>
     </div>
-    <p class="small" style="margin-top:10px">照片會送 Google Gemini AI 辨識並存你的 Google Drive。</p>`);
+    <p class="small" style="margin-top:10px">照片會送 Google Gemini AI 辨識並存你的 Google Drive。</p>`,keepScroll);
 }
 function refreshOcrSum(){
   const el=document.getElementById("ocrSumLine");if(!el)return;
@@ -1880,9 +1883,13 @@ function saveOcr(){
 }
 
 /* ---------- Modal ---------- */
-function openModal(html){
+function openModal(html,keepScroll){
   document.getElementById("modalRoot").innerHTML=
     `<div class="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`;
+  if(keepScroll){
+    const m=document.querySelector("#modalRoot .modal");
+    if(m){m.scrollTop=keepScroll;requestAnimationFrame(()=>{m.scrollTop=keepScroll;});}
+  }
 }
 function closeModal(){document.getElementById("modalRoot").innerHTML="";ocrState=null;}
 
