@@ -311,7 +311,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v15 2026-12-16";
+const VERSION="v17 2026-12-16";
 /* 主畫面 app 可能停在舊版快取：開啟時（有網路才）抓最新版比對版本戳，
    有新版就自動換到 ?v=<新版>；sessionStorage 記住已嘗試的版本，避免無限重載。 */
 (function checkForUpdate(){
@@ -585,8 +585,6 @@ function recordHtml(){
       <button class="${view.type==="expense"?"on-exp":""}" onclick="setType('expense')">支出</button>
       <button class="${view.type==="income"?"on-inc":""}" onclick="setType('income')">收入</button>
     </div>
-    <select id="f_tag" onchange="view.tag=this.value">${L.tags.map(t=>
-      `<option ${t===view.tag?"selected":""}>${esc(t)}</option>`).join("")}</select>
     <input type="text" id="f_note" placeholder="備註" value="${esc(view.note)}" oninput="view.note=this.value">
   </div>
   <div class="record">
@@ -612,7 +610,7 @@ function recordHtml(){
   </div>`;
 }
 function entryHtml(e){
-  const sub=[e.date.slice(5).replace("-","/"),e.store,e.note,e.tag].filter(Boolean).join("・");
+  const sub=[e.date.slice(5).replace("-","/"),e.store,e.note].filter(Boolean).join("・");
   return `<div class="entry ${e.type==="income"?"inc":"exp"}" onclick="editEntry('${e.id}')">
     ${e.photo?`<img src="${esc(e.photo)}" alt="">`:""}
     <span class="cat">${esc(e.category)}</span>
@@ -785,7 +783,7 @@ function saveEntry(){
   const L=ledger();
   L.entries.push({id:uid(),date:view.date||today(),
     type:view.type,category:view.cat,amount:twdAmt,
-    tag:document.getElementById("f_tag").value,
+    tag:"",
     note:note,store:"",photo:""});
   touchCat(view.type,view.cat);
   view.amount="";view.note="";persist();render();
@@ -894,8 +892,6 @@ function editEntry(id){
     <div class="field"><label>分類</label><select id="e_cat">${catOpts(e.type)}</select></div>
     <div class="field"><label>金額</label><input type="number" id="e_amt" inputmode="decimal" value="${e.amount}"></div>
     <div class="field"><label>日期</label><input type="date" id="e_date" value="${e.date}"></div>
-    <div class="field"><label>付款方式（標籤）</label>
-      <select id="e_tag">${L.tags.map(t=>`<option ${t===e.tag?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label>店家</label><input type="text" id="e_store" value="${esc(e.store||"")}"></div>
     <div class="field"><label>備註</label><input type="text" id="e_note" value="${esc(e.note||"")}"></div>
     <div class="btnRow">
@@ -913,7 +909,6 @@ function updateEntry(id){
   e.category=document.getElementById("e_cat").value;
   e.amount=Math.round(amt*100)/100;
   e.date=document.getElementById("e_date").value||e.date;
-  e.tag=document.getElementById("e_tag").value;
   e.store=document.getElementById("e_store").value.trim();
   e.note=document.getElementById("e_note").value.trim();
   touchCat(e.type,e.category);
@@ -1096,7 +1091,7 @@ function reportHtml(){
   const validRange=view.rangeStart&&view.rangeEnd&&view.rangeStart<=view.rangeEnd;
   const list=(period==="custom"&&!validRange)?[]:periodEntries();
   const typed=list.filter(e=>e.type===view.reportType);
-  const byCat=breakdown(typed,e=>e.category),byTag=breakdown(typed,e=>e.tag);
+  const byCat=breakdown(typed,e=>e.category);
   const rowsHtml=(b,clickable)=>b.rows.length?b.rows.map((r,i)=>
     `<div class="breakRow" ${clickable?`data-cat="${esc(r.name)}" onclick="reportDetail(this.dataset.cat)"`:""}><span class="dot" style="background:${COLORS[i%COLORS.length]}"></span>
      <span class="nm">${esc(r.name)}</span><span>${fmt(r.amt)}</span>
@@ -1151,9 +1146,7 @@ function reportHtml(){
          <span class="nm">${esc(r.name)}</span><span>${fmt(r.amt)}</span>
          <span class="pc">${byCat.total?(r.amt/byCat.total*100).toFixed(1):0}%</span></div>`).join("")}
       </div></div></div>
-  ${yearTrend}
-  <div class="card"><h2>依分類（點一項看明細）</h2>${rowsHtml(byCat,true)}</div>
-  <div class="card"><h2>依付款方式（標籤）</h2>${rowsHtml(byTag)}</div>`;
+  ${yearTrend}`;
 }
 
 
@@ -1168,7 +1161,7 @@ function reportDetail(cat){
   const total=list.reduce((s,e)=>s+e.amount,0);
   const rows=list.length?list.map(e=>`<div class="entry ${e.type==="income"?"inc":"exp"}">
       <span class="cat">${esc(e.date.slice(5).replace("-","/"))}</span>
-      <span class="sub">${esc([e.store,e.note,e.tag].filter(Boolean).join("・")||"—")}</span>
+      <span class="sub">${esc([e.store,e.note].filter(Boolean).join("・")||"—")}</span>
       <span class="amt">${e.type==="income"?"+":"−"}${fmt(e.amount)}</span></div>`).join("")
     :'<div class="empty">這個期間沒有紀錄</div>';
   openModal(`<h2>${esc(cat)}・${view.reportType==="expense"?"支出":"收入"}明細</h2>
@@ -1198,14 +1191,14 @@ function searchHtml(){
   const inc=results.filter(e=>e.type==="income").reduce((s,e)=>s+e.amount,0);
   const shown=results.slice(0,view.searchLimit);
   let body="";
-  if(!keywords.length)body='<div class="empty">輸入關鍵字搜尋全部紀錄<br>金額、備註、類別、店家、標籤、日期都可以<br>多個關鍵字用空格分開，全部都要符合</div>';
+  if(!keywords.length)body='<div class="empty">輸入關鍵字搜尋全部紀錄<br>金額、備註、類別、店家、日期都可以<br>多個關鍵字用空格分開，全部都要符合</div>';
   else if(!results.length)body='<div class="empty">找不到符合「'+esc(q)+'」的紀錄</div>';
   else body=shown.map(entryHtml).join("")+
     (results.length>shown.length?`<button class="btn ghost wide" onclick="view.searchLimit+=200;render()">顯示更多（已顯示 ${shown.length} / ${results.length} 筆）</button>`:"");
   return `<div class="card">
     <div class="searchHead"><h2>🔍 搜尋</h2>
       <button class="btn ghost" onclick="view.search='';view.searchLimit=200;render()">清除</button></div>
-    <input class="search" type="search" placeholder="金額、備註、類別、店家、標籤、日期…" value="${esc(view.search)}"
+    <input class="search" type="search" placeholder="金額、備註、類別、店家、日期…" value="${esc(view.search)}"
       oninput="view.search=this.value;view.searchLimit=200;render();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)">
     ${keywords.length?`<div class="searchSummary">共 <b>${results.length}</b> 筆・支出合計 <b style="color:var(--coral)">${fmt(exp)}</b>・收入合計 <b style="color:var(--blue)">${fmt(inc)}</b></div>`:""}
     ${body}
@@ -1268,7 +1261,7 @@ function recurringHtml(){
     <div class="recRow">
       <div class="top"><span class="nm">${r.type==="income"?"🟢":"🔴"} ${esc(r.category)}${r.note?"・"+esc(r.note):""}</span>
         <span class="amt" style="color:${r.type==="income"?"var(--blue)":"var(--coral)"}">${r.type==="income"?"+":"−"}${fmt(r.amount)}</span></div>
-      <div class="meta2">每月 ${r.day} 日${r.tag?"・"+esc(r.tag):""}・${esc(r.startMonth||"")} 起${r.endMonth?" 至 "+esc(r.endMonth):"（無期限）"}<br>
+      <div class="meta2">每月 ${r.day} 日・${esc(r.startMonth||"")} 起${r.endMonth?" 至 "+esc(r.endMonth):"（無期限）"}<br>
         下次：${esc(recurringNext(r))}</div>
       <div class="acts">
         <button onclick="editRecurring('${r.id}')">修改</button>
@@ -1302,9 +1295,6 @@ function editRecurring(id){
       <input type="month" id="r_start" value="${r?esc(r.startMonth||monthOf(today())):monthOf(today())}"></div>
     <div class="field"><label>結束月份（留空＝無期限）</label>
       <input type="month" id="r_end" value="${r?esc(r.endMonth||""):""}"></div>
-    <div class="field"><label>付款方式（標籤）</label>
-      <select id="r_tag"><option value="">（無）</option>${L.tags.map(t=>
-        `<option ${r&&t===r.tag?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label>備註</label>
       <input type="text" id="r_note" value="${r?esc(r.note||""):""}" placeholder="例如 Netflix、房租"></div>
     <div class="btnRow">
@@ -1323,8 +1313,7 @@ function saveRecurring(id){
   if(end&&end<start){toast("結束月份不能早於開始月份");return;}
   const data={type:document.getElementById("r_type").value,
     category:document.getElementById("r_cat").value,
-    amount:Math.round(amt*100)/100,day:day,startMonth:start,endMonth:end,
-    tag:document.getElementById("r_tag").value,
+    amount:Math.round(amt*100)/100,day:day,startMonth:start,endMonth:end, tag:"",
     note:document.getElementById("r_note").value.trim()};
   if(id){
     const r=L.recurring.find(x=>x.id===id);if(!r)return;
@@ -1384,8 +1373,6 @@ function settingsHtml(){
     <div class="addRow"><input id="newExp" placeholder="新增支出分類"><button class="btn" onclick="addItem('expense','newExp')">＋ 加入</button></div></div>
   <div class="card"><h2>收入分類</h2>${chipList(L.categories.income,"income")}
     <div class="addRow"><input id="newInc" placeholder="新增收入分類"><button class="btn" onclick="addItem('income','newInc')">＋ 加入</button></div></div>
-  <div class="card"><h2>付款方式（標籤）</h2>${chipList(L.tags,"tags")}
-    <div class="addRow"><input id="newTag" placeholder="新增標籤"><button class="btn" onclick="addItem('tags','newTag')">＋ 加入</button></div></div>
   <div class="card"><p class="small">版本 ${VERSION}<br>拍照辨識：照片會經你的同步後端送到 Google Gemini AI 辨識品項與金額，照片存你的 Google Drive。證件照請不要拍。</p></div>`;
 }
 function adminHtml(){
@@ -1473,9 +1460,9 @@ function delItem(kind,name){
   persist();render();
 }
 function exportCsv(){
-  const rows=[["日期","類型","分類","金額","付款方式","店家","備註"]];
+  const rows=[["日期","類型","分類","金額","店家","備註"]];
   ledger().entries.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>
-    rows.push([e.date,e.type==="income"?"收入":"支出",e.category,e.amount,e.tag||"",e.store||"",e.note||""]));
+    rows.push([e.date,e.type==="income"?"收入":"支出",e.category,e.amount,e.store||"",e.note||""]));
   const csv="\ufeff"+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(",")).join("\n");
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
@@ -1526,7 +1513,7 @@ function compressImage(file,maxPx){
 async function handlePhoto(file){
   if(!file)return;
   ocrState={items:[],total:null,store:"",photoUrl:"",preview:"",status:"AI 辨識中…（約幾秒）",
-    tag:ledger().tags[0],date:today()};
+    tag:"",date:today()};
   openOcrModal();
   let dataUrl;
   try{dataUrl=await compressImage(file,1600);}
@@ -1603,9 +1590,6 @@ function openOcrModal(){
     <div class="statusLine" id="ocrSumLine" style="margin-top:10px">品項合計 <b>${fmt(sum)}</b>${ocrState.total==null?"":`／收據總額 <b>${fmt(ocrState.total)}</b>${diff===0?" ✓ 相符":"（差 "+fmt(diff)+"）"}`}</div>
     <div class="field"><label>店家</label><input type="text" id="o_store" value="${esc(ocrState.store)}"
       oninput="ocrState.store=this.value"></div>
-    <div class="field"><label>付款方式</label>
-      <select id="o_tag" onchange="ocrState.tag=this.value">${L.tags.map(t=>
-        `<option ${t===ocrState.tag?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label>日期</label><input type="date" id="o_date" value="${ocrState.date}"
       onchange="ocrState.date=this.value"></div>
     <div class="btnRow">
