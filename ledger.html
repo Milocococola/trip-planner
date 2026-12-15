@@ -82,6 +82,8 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;borde
 nav.tabs button{flex:1;border:0;background:transparent;padding:12px 2px 10px;font-size:15.5px;font-weight:800;color:var(--muted);cursor:pointer;white-space:nowrap}
 nav.tabs button.on{color:var(--teal)}
 nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
+nav.tabs button{position:relative}
+nav.tabs .tabBadge{position:absolute;top:1px;left:50%;transform:translateX(-38%);background:#ff3b30;color:#fff;font-size:11px;font-weight:800;line-height:1.35;padding:1px 7px;border-radius:999px;white-space:nowrap;z-index:2;pointer-events:none}
 .monthBar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .monthBar button{border:1px solid var(--border);background:#fff;border-radius:10px;padding:9px 14px;font-size:17px;font-weight:900;cursor:pointer}
 .monthBar .m{flex:1;text-align:center;font-size:18px;font-weight:900}
@@ -294,6 +296,25 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 .dayCatRow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dayCatRow .vl{font-weight:700;white-space:nowrap}
 .dayIncome{margin-top:10px;padding-top:10px;border-top:1px dashed #333;color:#7fc4e8;font-size:14.5px;font-weight:700;cursor:pointer}
+.customHead{display:flex;align-items:center;gap:10px;margin:2px 2px 14px}
+.customHead .editBtn{flex:0 0 auto;border:0;background:transparent;color:#00b8a9;font-size:19px;font-weight:700;cursor:pointer;padding:6px 2px}
+.customHead .ctitle{flex:1;text-align:center;font-size:21px;font-weight:800}
+.customHead .addBtn{flex:0 0 40px;width:40px;height:40px;border:0;border-radius:50%;background:#00b8a9;color:#00332e;font-size:28px;font-weight:900;cursor:pointer;line-height:1}
+.repCard{background:#1c1c1e;border:1px solid #2c2c2e;border-radius:20px;overflow:hidden;margin-bottom:16px;cursor:pointer}
+.repCard .band{background:#2c2c2e;padding:22px 20px;font-size:23px;font-weight:700}
+.repCard .band .sub{display:block;font-size:13.5px;color:#8e8e93;font-weight:600;margin-top:4px}
+.repCard .cols{display:flex;gap:10px;padding:18px 20px 20px}
+.repCard .col{flex:1;min-width:0}
+.repCard .col .amt{font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.repCard .col .lab{font-size:15px;color:#c7c7cc;margin-top:3px}
+.repCard .col.bal .amt,.repCard .col.bal .lab{color:#8e8e93}
+.repCard .editRow{display:flex;gap:7px;padding:0 14px 14px;flex-wrap:wrap}
+.repCard .editRow button{border:1px solid #333;background:#242426;border-radius:9px;padding:8px 13px;font-size:14px;font-weight:900;cursor:pointer;color:#00b8a9}
+.repCard .editRow button.del{color:#ff6961}
+.repCard.hiddenCard{opacity:.45}
+.catPick{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 10px}
+.catPick button{border:1px solid #333;background:#242426;color:#c7c7cc;border-radius:999px;padding:8px 14px;font-size:14.5px;font-weight:700;cursor:pointer}
+.catPick button.on{background:#00b8a9;color:#00332e;border-color:#00b8a9}
 </style>
 </head>
 <body>
@@ -311,7 +332,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v17 2026-12-16";
+const VERSION="v19 2026-12-16";
 /* 主畫面 app 可能停在舊版快取：開啟時（有網路才）抓最新版比對版本戳，
    有新版就自動換到 ?v=<新版>；sessionStorage 記住已嘗試的版本，避免無限重載。 */
 (function checkForUpdate(){
@@ -349,7 +370,7 @@ let loadedRemote=false;  // 沒成功讀到雲端前不回存，避免覆蓋雲�
 let syncMsg="";
 let loginMode="login",loginErr="",adminUsers=null;
 let view={tab:"record",type:"expense",cat:"餐飲",amount:"",currency:(()=>{try{return localStorage.getItem("ledgerCurrency")||"TWD";}catch(e){return "TWD";}})(),date:today(),tag:"",note:"",addingCat:false,month:monthOf(today()),reportType:"expense",search:"",
-  reportPeriod:"month",dailyMode:"pct",reportYear:new Date().getFullYear(),rangeStart:monthOf(today())+"-01",rangeEnd:today(),searchLimit:200};
+  reportPeriod:"month",dailyMode:"pct",customEdit:false,customDetail:false,customTitle:"",customCats:null,reportYear:new Date().getFullYear(),rangeStart:monthOf(today())+"-01",rangeEnd:today(),searchLimit:200};
 let ocrState=null; // {items:[{name,amount,cat}],total,store,photoUrl,preview,status,tag,date}
 
 function today(){const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
@@ -367,6 +388,8 @@ function ledger(){
   if(!Array.isArray(L.categories.income)||!L.categories.income.length)L.categories.income=DEF_INC.slice();
   if(!Array.isArray(L.tags)||!L.tags.length)L.tags=DEF_TAGS.slice();
   if(!Array.isArray(L.recurring))L.recurring=[];
+  if(!Array.isArray(L.customReports))L.customReports=[];
+  if(!Array.isArray(L.hiddenReportYears))L.hiddenReportYears=[];
   if(!L.catRecent||typeof L.catRecent!=="object")L.catRecent={};
   if(!L.catRecent.expense||typeof L.catRecent.expense!=="object")L.catRecent.expense={};
   if(!L.catRecent.income||typeof L.catRecent.income!=="object")L.catRecent.income={};
@@ -507,12 +530,22 @@ function cats(){return sortedCats(view.type);}
 function renderTabs(){
   const tabs=[["record","📖","帳本",null],["ledger","📊","日報",null],
     ["report","🗓️","月報","month"],["report","🗂️","自定義","custom"],["settings","⚙️","更多",null]];
+  // 日報／月報徽章：當日／當月累計支出（每次 render 重算，存檔、刪除、同步後自動更新）
+  const todayStr=today(),monthStr=monthOf(todayStr);
+  let dayTotal=0,monthTotal=0;
+  ledger().entries.forEach(e=>{
+    if(e.type!=="expense")return;
+    if(e.date===todayStr)dayTotal+=+e.amount||0;
+    if(monthOf(e.date||"")===monthStr)monthTotal+=+e.amount||0;
+  });
+  const badge=v=>v>0?`<span class="tabBadge">${fmt(v)}</span>`:"";
   document.getElementById("tabs").innerHTML=tabs.map(t=>{
     const on=view.tab===t[0]&&(t[3]===null||view.reportPeriod===t[3]||(t[3]==="month"&&view.reportPeriod==="year"));
-    return `<button class="${on?"on":""}" onclick="go('${t[0]}'${t[3]?`,'${t[3]}'`:""})"><span class="ic">${t[1]}</span>${t[2]}</button>`;
+    const b=t[2]==="日報"?badge(dayTotal):(t[2]==="月報"?badge(monthTotal):"");
+    return `<button class="${on?"on":""}" onclick="go('${t[0]}'${t[3]?`,'${t[3]}'`:""})">${b}<span class="ic">${t[1]}</span>${t[2]}</button>`;
   }).join("");
 }
-function go(tab,period){view.tab=tab;if(period)view.reportPeriod=period;render();}
+function go(tab,period){view.tab=tab;if(period)view.reportPeriod=period;view.customDetail=false;view.customEdit=false;render();}
 function render(){
   const app=document.getElementById("app");
   document.body.classList.toggle("recordMode",!!auth&&view.tab==="record");
@@ -1084,9 +1117,126 @@ function periodEntries(){
   const all=ledger().entries;
   if(view.reportPeriod==="month")return all.filter(e=>monthOf(e.date)===view.month);
   if(view.reportPeriod==="year")return all.filter(e=>e.date.slice(0,4)===String(view.reportYear));
-  return all.filter(e=>e.date>=view.rangeStart&&e.date<=view.rangeEnd);
+  return all.filter(e=>e.date>=view.rangeStart&&e.date<=view.rangeEnd&&(!view.customCats||!view.customCats.length||view.customCats.includes(e.category||"未分類")));
+}
+
+/* ---------- 自定義報表（照截圖：今年＋各年卡片，可新增自訂卡） ---------- */
+function repTotals(start,end,cats){
+  let inc=0,exp=0;
+  for(const e of ledger().entries){
+    if(e.date<start||e.date>end)continue;
+    if(cats&&cats.length&&!cats.includes(e.category||"未分類"))continue;
+    if(e.type==="income")inc+=e.amount;else exp+=e.amount;
+  }
+  return{inc,exp,bal:inc-exp};
+}
+function repCardHtml(title,sub,start,end,cats,onclick,editRow,hidden){
+  const t=repTotals(start,end,cats);
+  const money=n=>"$"+(n<0?"-":"")+fmt(Math.abs(n));
+  return `<div class="repCard${hidden?" hiddenCard":""}" ${onclick?`onclick="${onclick}"`:""}>
+    <div class="band">${esc(title)}${sub?`<span class="sub">${esc(sub)}</span>`:""}</div>
+    <div class="cols">
+      <div class="col"><div class="amt">${money(t.inc)}</div><div class="lab">收入</div></div>
+      <div class="col"><div class="amt">${money(t.exp)}</div><div class="lab">支出</div></div>
+      <div class="col bal"><div class="amt">${money(t.bal)}</div><div class="lab">結餘</div></div>
+    </div>${editRow||""}</div>`;
+}
+function openCustomReport(title,start,end,cats){
+  view.customTitle=title;view.rangeStart=start;view.rangeEnd=end;
+  view.customCats=cats&&cats.length?cats.slice():null;
+  view.customDetail=true;view.customEdit=false;render();
+  window.scrollTo(0,0);
+}
+function customListHtml(){
+  const L=ledger(),thisYear=new Date().getFullYear();
+  const years=[...new Set(L.entries.map(e=>+e.date.slice(0,4)).filter(y=>y&&y!==thisYear))].sort((a,b)=>b-a);
+  const ed=view.customEdit;
+  let cards=repCardHtml("今年","",thisYear+"-01-01",thisYear+"-12-31",null,
+    ed?"":`openCustomReport('今年','${thisYear}-01-01','${thisYear}-12-31',null)`);
+  L.customReports.forEach((r,i)=>{
+    const sub=r.start+" ～ "+r.end+(r.cats&&r.cats.length?"・"+r.cats.join("、"):"");
+    const editRow=ed?`<div class="editRow">
+      <button onclick="moveCustomReport(${i},-1)">↑ 上移</button>
+      <button onclick="moveCustomReport(${i},1)">↓ 下移</button>
+      <button onclick="customReportForm('${r.id}')">✏️ 修改</button>
+      <button class="del" onclick="deleteCustomReport('${r.id}')">刪除</button></div>`:"";
+    cards+=repCardHtml(r.name,sub,r.start,r.end,r.cats,
+      ed?"":`openCustomReportById('${r.id}')`,editRow);
+  });
+  for(const y of years){
+    const hidden=L.hiddenReportYears.includes(y);
+    if(hidden&&!ed)continue;
+    const editRow=ed?`<div class="editRow"><button onclick="toggleHideYear(${y})">${hidden?"👁 顯示":"🙈 隱藏"}</button></div>`:"";
+    cards+=repCardHtml(y+"年",hidden?"（已隱藏）":"",y+"-01-01",y+"-12-31",null,
+      ed?"":`openCustomReport('${y}年','${y}-01-01','${y}-12-31',null)`,editRow,hidden);
+  }
+  return `<div class="customHead">
+      <button class="editBtn" onclick="view.customEdit=!view.customEdit;render()">${ed?"完成":"編輯"}</button>
+      <div class="ctitle">自定義報表</div>
+      <button class="addBtn" aria-label="新增自定義報表" onclick="customReportForm()">＋</button>
+    </div>
+    ${ed?'<p class="small" style="margin:0 4px 12px">自訂卡可排序、修改、刪除；年份卡可隱藏（今年固定顯示）。</p>':""}
+    ${cards}`;
+}
+function openCustomReportById(id){
+  const r=ledger().customReports.find(x=>x.id===id);
+  if(r)openCustomReport(r.name,r.start,r.end,r.cats);
+}
+function moveCustomReport(i,d){
+  const arr=ledger().customReports,j=i+d;
+  if(j<0||j>=arr.length)return;
+  [arr[i],arr[j]]=[arr[j],arr[i]];persist();render();
+}
+function deleteCustomReport(id){
+  const L=ledger(),r=L.customReports.find(x=>x.id===id);
+  if(!r||!confirm("刪除自定義報表「"+r.name+"」？（記帳紀錄不會刪）"))return;
+  L.customReports=L.customReports.filter(x=>x.id!==id);persist();render();toast("已刪除 ✓");
+}
+function toggleHideYear(y){
+  const L=ledger();
+  L.hiddenReportYears=L.hiddenReportYears.includes(y)
+    ?L.hiddenReportYears.filter(x=>x!==y):[...L.hiddenReportYears,y];
+  persist();render();
+}
+let crPick=new Set();
+function customReportForm(id){
+  const L=ledger(),r=id?L.customReports.find(x=>x.id===id):null;
+  crPick=new Set(r&&r.cats?r.cats:[]);
+  const catBtns=type=>L.categories[type].map(c=>
+    `<button type="button" class="${crPick.has(c)?"on":""}" data-cat="${esc(c)}" onclick="toggleCrCat(this)">${esc(c)}</button>`).join("");
+  openModal(`<h2>${r?"修改":"新增"}自定義報表</h2>
+    <div class="field"><label>名稱</label>
+      <input type="text" id="cr_name" placeholder="例如：曼谷旅行、2026 上半年" value="${esc(r?r.name:"")}"></div>
+    <div class="field"><label>開始日期</label>
+      <input type="date" id="cr_start" value="${r?r.start:monthOf(today())+"-01"}"></div>
+    <div class="field"><label>結束日期</label>
+      <input type="date" id="cr_end" value="${r?r.end:today()}"></div>
+    <div class="field"><label>分類篩選（可多選，不選＝全部）</label>
+      <div class="small">支出分類</div><div class="catPick">${catBtns("expense")}</div>
+      <div class="small">收入分類</div><div class="catPick">${catBtns("income")}</div></div>
+    <div class="btnRow">
+      <button class="btn ghost" onclick="closeModal()">取消</button>
+      <button class="btn" onclick="saveCustomReport('${r?r.id:""}')">儲存</button>
+    </div>`);
+}
+function toggleCrCat(btn){
+  const c=btn.dataset.cat;
+  if(crPick.has(c)){crPick.delete(c);btn.classList.remove("on");}
+  else{crPick.add(c);btn.classList.add("on");}
+}
+function saveCustomReport(id){
+  const name=document.getElementById("cr_name").value.trim();
+  const start=document.getElementById("cr_start").value;
+  const end=document.getElementById("cr_end").value;
+  if(!name){toast("請輸入名稱");return;}
+  if(!start||!end||start>end){toast("日期區間不正確");return;}
+  const L=ledger(),data={name,start,end,cats:[...crPick]};
+  if(id){const r=L.customReports.find(x=>x.id===id);if(r)Object.assign(r,data);}
+  else L.customReports.push({id:uid(),...data});
+  closeModal();persist();render();toast("自定義報表已儲存 ✓");
 }
 function reportHtml(){
+  if(view.reportPeriod==="custom"&&!view.customDetail)return customListHtml();
   const period=view.reportPeriod;
   const validRange=view.rangeStart&&view.rangeEnd&&view.rangeStart<=view.rangeEnd;
   const list=(period==="custom"&&!validRange)?[]:periodEntries();
@@ -1103,11 +1253,11 @@ function reportHtml(){
     <button onclick="view.reportYear--;render()">‹</button>
     <div class="m">${view.reportYear} 年</div>
     <button onclick="view.reportYear++;render()">›</button></div>`;
-  else switcher=`<div class="rangeRow">
-    <input type="date" value="${view.rangeStart}" onchange="view.rangeStart=this.value;render()">
-    <span style="font-weight:900">～</span>
-    <input type="date" value="${view.rangeEnd}" onchange="view.rangeEnd=this.value;render()"></div>
-    ${validRange?"":'<div class="statusLine">⚠️ 開始日期不能晚於結束日期，請調整區間。</div>'}`;
+  else switcher=`<div class="customHead" style="margin-bottom:8px">
+      <button class="editBtn" onclick="view.customDetail=false;render()">‹ 返回</button>
+      <div class="ctitle">${esc(view.customTitle||"自定義")}</div>
+      <span style="flex:0 0 40px"></span></div>
+    <div class="statusLine">${view.rangeStart} ～ ${view.rangeEnd}${view.customCats&&view.customCats.length?"・分類："+esc(view.customCats.join("、")):""}</div>`;
   let yearTrend="";
   if(period==="year"){
     const months=[];
@@ -1153,7 +1303,7 @@ function reportHtml(){
 function periodLabel(){
   if(view.reportPeriod==="month"){const[y,mo]=view.month.split("-");return y+" 年 "+(+mo)+" 月";}
   if(view.reportPeriod==="year")return view.reportYear+" 年";
-  return view.rangeStart+" ～ "+view.rangeEnd;
+  return (view.customTitle?view.customTitle+"・":"")+view.rangeStart+" ～ "+view.rangeEnd;
 }
 function reportDetail(cat){
   const list=periodEntries().filter(e=>e.type===view.reportType&&(e.category||"未分類")===cat)
