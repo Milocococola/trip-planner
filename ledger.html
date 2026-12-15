@@ -318,6 +318,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 .repCard .editRow{display:flex;gap:7px;padding:0 14px 14px;flex-wrap:wrap}
 .repCard .editRow button{border:1px solid #333;background:#242426;border-radius:9px;padding:8px 13px;font-size:14px;font-weight:900;cursor:pointer;color:#00b8a9}
 .repCard .editRow button.del{color:#ff6961}
+.repCard .editRow button:disabled{opacity:.3;cursor:default}
 .repCard.hiddenCard{opacity:.45}
 .catPick{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 10px}
 .catPick button{border:1px solid #333;background:#242426;color:#c7c7cc;border-radius:999px;padding:8px 14px;font-size:14.5px;font-weight:700;cursor:pointer}
@@ -340,7 +341,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v24 2026-12-16";
+const VERSION="v25 2026-12-16";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -414,6 +415,7 @@ function ledger(){
   if(!Array.isArray(L.tags)||!L.tags.length)L.tags=DEF_TAGS.slice();
   if(!Array.isArray(L.recurring))L.recurring=[];
   if(!Array.isArray(L.customReports))L.customReports=[];
+  if(!Array.isArray(L.customReportOrder))L.customReportOrder=[];
   if(!Array.isArray(L.hiddenReportYears))L.hiddenReportYears=[];
   if(!L.catRecent||typeof L.catRecent!=="object")L.catRecent={};
   if(!L.catRecent.expense||typeof L.catRecent.expense!=="object")L.catRecent.expense={};
@@ -1166,50 +1168,73 @@ function openCustomReport(title,start,end,cats){
   view.customDetail=true;view.customEdit=false;render();
   window.scrollTo(0,0);
 }
-function customListHtml(){
+function buildReportCards(){
   const L=ledger(),thisYear=new Date().getFullYear();
   const years=[...new Set(L.entries.map(e=>+e.date.slice(0,4)).filter(y=>y&&y!==thisYear))].sort((a,b)=>b-a);
-  const ed=view.customEdit;
-  let cards=repCardHtml("今年","",thisYear+"-01-01",thisYear+"-12-31",null,
-    ed?"":`openCustomReport('今年','${thisYear}-01-01','${thisYear}-12-31',null)`);
-  L.customReports.forEach((r,i)=>{
-    const sub=r.start+" ～ "+r.end+(r.cats&&r.cats.length?"・"+r.cats.join("、"):"");
-    const editRow=ed?`<div class="editRow">
-      <button onclick="moveCustomReport(${i},-1)">↑ 上移</button>
-      <button onclick="moveCustomReport(${i},1)">↓ 下移</button>
-      <button onclick="customReportForm('${r.id}')">✏️ 修改</button>
-      <button class="del" onclick="deleteCustomReport('${r.id}')">刪除</button></div>`:"";
-    cards+=repCardHtml(r.name,sub,r.start,r.end,r.cats,
-      ed?"":`openCustomReportById('${r.id}')`,editRow);
+  const cards=[{key:"year:"+thisYear,kind:"year",year:thisYear,title:"今年",
+    start:thisYear+"-01-01",end:thisYear+"-12-31",cats:null,
+    hidden:L.hiddenReportYears.includes(thisYear)}];
+  for(const r of L.customReports)cards.push({key:"custom:"+r.id,kind:"custom",id:r.id,
+    title:r.name,sub:r.start+" ～ "+r.end+(r.cats&&r.cats.length?"・"+r.cats.join("、"):""),
+    start:r.start,end:r.end,cats:r.cats,hidden:false});
+  for(const y of years)cards.push({key:"year:"+y,kind:"year",year:y,title:y+"年",
+    start:y+"-01-01",end:y+"-12-31",cats:null,hidden:L.hiddenReportYears.includes(y)});
+  return cards;
+}
+function orderedReportCards(){
+  const L=ledger(),cards=buildReportCards(),valid=new Set(cards.map(c=>c.key));
+  const seen=new Set(),order=[];
+  for(const k of L.customReportOrder)if(valid.has(k)&&!seen.has(k)){seen.add(k);order.push(k);}
+  for(const c of cards)if(!seen.has(c.key)){seen.add(c.key);order.push(c.key);}
+  L.customReportOrder=order;
+  const byKey=new Map(cards.map(c=>[c.key,c]));
+  return order.map(k=>byKey.get(k));
+}
+function customListHtml(){
+  const ed=view.customEdit,all=orderedReportCards();
+  const visible=ed?all:all.filter(c=>!c.hidden);
+  let cards="";
+  visible.forEach(c=>{
+    const idx=all.indexOf(c);
+    let editRow="";
+    if(ed){
+      editRow=`<div class="editRow">
+        <button ${idx<=0?"disabled":""} onclick="moveReportCard('${c.key}',-1)">↑ 上移</button>
+        <button ${idx>=all.length-1?"disabled":""} onclick="moveReportCard('${c.key}',1)">↓ 下移</button>`;
+      if(c.kind==="year")editRow+=`<button onclick="toggleHideYear(${c.year})">${c.hidden?"👁 顯示":"🙈 隱藏"}</button>`;
+      else editRow+=`<button onclick="customReportForm('${c.id}')">✏️ 修改</button>
+        <button class="del" onclick="deleteCustomReport('${c.id}')">刪除</button>`;
+      editRow+="</div>";
+    }
+    const sub=c.hidden?"（已隱藏）":(c.sub||"");
+    const onclick=ed?"":(c.kind==="custom"?`openCustomReportById('${c.id}')`
+      :`openCustomReport('${c.title}','${c.start}','${c.end}',null)`);
+    cards+=repCardHtml(c.title,sub,c.start,c.end,c.cats,onclick,editRow,c.hidden);
   });
-  for(const y of years){
-    const hidden=L.hiddenReportYears.includes(y);
-    if(hidden&&!ed)continue;
-    const editRow=ed?`<div class="editRow"><button onclick="toggleHideYear(${y})">${hidden?"👁 顯示":"🙈 隱藏"}</button></div>`:"";
-    cards+=repCardHtml(y+"年",hidden?"（已隱藏）":"",y+"-01-01",y+"-12-31",null,
-      ed?"":`openCustomReport('${y}年','${y}-01-01','${y}-12-31',null)`,editRow,hidden);
-  }
   return `<div class="customHead">
       <button class="editBtn" onclick="view.customEdit=!view.customEdit;render()">${ed?"完成":"編輯"}</button>
       <div class="ctitle">自定義報表</div>
       <button class="addBtn" aria-label="新增自定義報表" onclick="customReportForm()">＋</button>
     </div>
-    ${ed?'<p class="small" style="margin:0 4px 12px">自訂卡可排序、修改、刪除；年份卡可隱藏（今年固定顯示）。</p>':""}
+    ${ed?'<p class="small" style="margin:0 4px 12px">所有卡片都可上移／下移排序；年份卡可隱藏，自訂卡可修改、刪除。</p>':""}
     ${cards}`;
 }
 function openCustomReportById(id){
   const r=ledger().customReports.find(x=>x.id===id);
   if(r)openCustomReport(r.name,r.start,r.end,r.cats);
 }
-function moveCustomReport(i,d){
-  const arr=ledger().customReports,j=i+d;
-  if(j<0||j>=arr.length)return;
+function moveReportCard(key,d){
+  const L=ledger();orderedReportCards(); // 先對齊 customReportOrder（補新卡、清失效 key）
+  const arr=L.customReportOrder,i=arr.indexOf(key),j=i+d;
+  if(i<0||j<0||j>=arr.length)return;
   [arr[i],arr[j]]=[arr[j],arr[i]];persist();render();
 }
 function deleteCustomReport(id){
   const L=ledger(),r=L.customReports.find(x=>x.id===id);
   if(!r||!confirm("刪除自定義報表「"+r.name+"」？（記帳紀錄不會刪）"))return;
-  L.customReports=L.customReports.filter(x=>x.id!==id);persist();render();toast("已刪除 ✓");
+  L.customReports=L.customReports.filter(x=>x.id!==id);
+  L.customReportOrder=L.customReportOrder.filter(k=>k!=="custom:"+id);
+  persist();render();toast("已刪除 ✓");
 }
 function toggleHideYear(y){
   const L=ledger();
@@ -1251,7 +1276,13 @@ function saveCustomReport(id){
   if(!start||!end||start>end){toast("日期區間不正確");return;}
   const L=ledger(),data={name,start,end,cats:[...crPick]};
   if(id){const r=L.customReports.find(x=>x.id===id);if(r)Object.assign(r,data);}
-  else L.customReports.push({id:uid(),...data});
+  else{
+    const nid=uid();L.customReports.push({id:nid,...data});
+    orderedReportCards(); // 對齊順序後把新卡插在「今年」後面
+    const arr=L.customReportOrder.filter(k=>k!=="custom:"+nid);
+    const at=arr.indexOf("year:"+new Date().getFullYear());
+    arr.splice(at>=0?at+1:0,0,"custom:"+nid);L.customReportOrder=arr;
+  }
   closeModal();persist();render();toast("自定義報表已儲存 ✓");
 }
 function reportHtml(){
