@@ -305,7 +305,7 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v12 2026-12-16";
+const VERSION="v13 2026-12-16";
 /* 主畫面 app 可能停在舊版快取：開啟時（有網路才）抓最新版比對版本戳，
    有新版就自動換到 ?v=<新版>；sessionStorage 記住已嘗試的版本，避免無限重載。 */
 (function checkForUpdate(){
@@ -658,7 +658,7 @@ function pickDay(d){
 }
 /* 金額運算：支援 + − × ÷，先乘除後加減；按 = 或 ✓ 時計算 */
 function evalAmount(expr){
-  const str=String(expr||"").replace(/×/g,"*").replace(/÷/g,"/").replace(/−/g,"-");
+  const str=String(expr||"").replace(/×/g,"*").replace(/÷/g,"/").replace(/−/g,"-").replace(/[+\-*\/]+$/,"");
   if(!str||!/[0-9]/.test(str))return NaN;
   const tokens=str.match(/\d+(?:\.\d*)?|\.\d+|[+\-*\/]/g);
   if(!tokens||tokens.join("")!==str)return NaN;
@@ -685,15 +685,16 @@ function evalAmount(expr){
 function amountDispHtml(){
   const expr=view.amount||"";
   if(!expr)return "0";
-  if(!/[+\-×÷]/.test(expr.slice(1)))return fmt(parseFloat(expr)||0);
+  if(expr!=="-"&&!/[+\-×÷]/.test(expr.slice(1)))return fmt(parseFloat(expr)||0);
   const v=evalAmount(expr);
-  return `<span class="expr">${esc(expr)}</span>${isNaN(v)?"—":"＝ "+fmt(v)}`;
+  return `<span class="expr">${esc(expr.replace(/-/g,"−"))}</span>${isNaN(v)?"—":"＝ "+fmt(v)}`;
 }
 function refreshAmount(){
   const d=document.getElementById("amountDisp");
   if(d)d.innerHTML=amountDispHtml();
 }
 function key(k){
+  if(k==="−")k="-"; // 按鈕是全形減號 U+2212，內部統一用半形 -，顯示時再換回 −
   const OPS="+-×÷";
   if(k==="C")view.amount="";
   else if(k==="⌫")view.amount=view.amount.slice(0,-1);
