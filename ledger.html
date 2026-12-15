@@ -9,8 +9,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="記帳工具">
-<link rel="apple-touch-icon" href="icon-192.png">
-<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="ledger-manifest.json">
+<link rel="apple-touch-icon" href="icon-ledger-192.png">
+<link rel="icon" href="icon-ledger-192.png">
 <style>
 :root{--bg:#fff9f0;--card:#fff;--ink:#2b2118;--muted:#8a7a68;--teal:#0b6e5d;--teal2:#e6f3ef;--mango:#f5a623;--coral:#e85447;--blue:#2e86ab;--pink:#fdecea;--border:#ead9c2;--radius:16px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -221,7 +222,7 @@ nav.tabs{background:#111;border-top-color:#2c2c2e}nav.tabs button{color:#8e8e93}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v6 2026-12-16";
+const VERSION="v7 2026-12-16";
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
 const DEF_TAGS=["現金","信用卡","悠遊卡","Line Pay","銀行轉帳"];
