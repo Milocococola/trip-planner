@@ -341,7 +341,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v25 2026-12-16";
+const VERSION="v26 2026-12-16";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -404,7 +404,8 @@ function monthOf(dateStr){return dateStr.slice(0,7);}
 function uid(){return "m"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function roundAmt(n){return Math.round(+n||0);} // 金額一律四捨五入到整數，不出現小數點
-function fmt(n){return roundAmt(n).toLocaleString("zh-TW",{maximumFractionDigits:0});}
+function fmt(n){return roundAmt(n).toLocaleString("zh-TW",{maximumFractionDigits:0});} // 清單/報表顯示整數
+function fmtDec(n){return (+n||0).toLocaleString("zh-TW",{maximumFractionDigits:4});} // 輸入/預覽保留小數
 function ledger(){
   if(!ledgerData||typeof ledgerData!=="object")ledgerData={};
   const L=ledgerData;
@@ -664,7 +665,7 @@ function recordHtml(){
         <button id="saveBtn" title="儲存" onclick="saveEntry()">✓</button>
       </div>
       <div class="keypad">
-        ${["7","8","9","4","5","6","1","2","3","0","00","⌫","+","−","×","÷","=","C"].map(k=>
+        ${["7","8","9","4","5","6","1","2","3","0",".","⌫","+","−","×","÷","=","C"].map(k=>
           `<button class="${"+−×÷=".includes(k)?"op":""}" onclick="key('${k}')">${k}</button>`).join("")}
       </div>
     </div>
@@ -776,7 +777,7 @@ function evalAmount(expr){
   }
   const v=parseExpr();
   if(pos!==tokens.length||!isFinite(v))return NaN;
-  return Math.round(v); // 計算結果四捨五入到整數
+  return v; // 預覽保留小數，存入清單時才四捨五入
 }
 function amountDispHtml(){
   const expr=view.amount||"";
@@ -784,15 +785,15 @@ function amountDispHtml(){
   const fxLine=v=>{
     if(view.currency==="TWD"||isNaN(v))return "";
     const twd=convertToTwd(v,twdPerUnit(view.currency));
-    return `<span class="expr">${cur.symbol}${fmt(v)} ≈ ${twd==null?"NT$ —（匯率未載入）":"NT$"+fmt(twd)}</span>`;
+    return `<span class="expr">${cur.symbol}${fmtDec(v)} ≈ ${twd==null?"NT$ —（匯率未載入）":"NT$"+fmt(twd)}</span>`;
   };
   if(!expr)return "0"+fxLine(0);
   if(expr!=="-"&&!/[+\-×÷]/.test(expr.slice(1))){
     const v=parseFloat(expr)||0;
-    return (view.currency==="TWD"?"":cur.symbol)+fmt(v)+fxLine(v);
+    return (view.currency==="TWD"?"":cur.symbol)+(expr.includes(".")?esc(expr):fmt(v))+fxLine(v);
   }
   const v=evalAmount(expr);
-  return `<span class="expr">${esc(expr.replace(/-/g,"−"))}</span>${isNaN(v)?"—":"＝ "+(view.currency==="TWD"?"":cur.symbol)+fmt(v)}${fxLine(v)}`;
+  return `<span class="expr">${esc(expr.replace(/-/g,"−"))}</span>${isNaN(v)?"—":"＝ "+(view.currency==="TWD"?"":cur.symbol)+fmtDec(v)}${fxLine(v)}`;
 }
 function refreshAmount(){
   const d=document.getElementById("amountDisp");
@@ -806,17 +807,22 @@ function key(k){
   else if(k==="="){
     const v=evalAmount(view.amount);
     if(isNaN(v)){toast("算式還沒完成");return;}
-    view.amount=String(v);
+    view.amount=String(Math.round(v*10000)/10000); // = 預覽保留小數（至多4位），存檔才取整
   }
   else if(OPS.includes(k)){
     if(!view.amount){if(k==="-")view.amount="-";else return;}
     else if(OPS.includes(view.amount.slice(-1)))view.amount=view.amount.slice(0,-1)+k;
     else view.amount+=k;
   }
-  else{ // 數字鍵（含 00）：金額只用整數，沒有小數點
+  else if(k==="."){ // 小數點：每段只能一個；換算/存檔時才四捨五入
     const seg=view.amount.split(/[+\-×÷]/).pop();
-    if(seg.replace("-","").length+k.length>9)return;
-    if(seg===""||seg==="0")view.amount=view.amount.slice(0,view.amount.length-seg.length)+(k==="00"?"0":k);
+    if(seg.includes("."))return;
+    view.amount+=(seg===""||seg==="-")?"0.":".";
+  }
+  else{ // 數字鍵
+    const seg=view.amount.split(/[+\-×÷]/).pop();
+    if(seg.replace("-","").replace(".","").length+k.length>12)return;
+    if(seg===""||seg==="0")view.amount=view.amount.slice(0,view.amount.length-seg.length)+k;
     else view.amount+=k;
   }
   refreshAmount();
@@ -834,6 +840,7 @@ function saveEntry(){
     const orig=origLabel(amt,view.currency);
     note=note?note+"（"+orig+"）":orig;
   }
+  if(twdAmt<=0){toast("四捨五入後金額為 0，先輸入金額");return;}
   const L=ledger();
   L.entries.push({id:uid(),date:view.date||today(),
     type:view.type,category:view.cat,amount:twdAmt,
@@ -865,7 +872,7 @@ function convertToTwd(amount,twdPer){ // 純換算：外幣金額 ×（1 外幣�
 function origLabel(amount,code){
   const c=curInfo(code);
   const ambiguous=["¥","$"].includes(c.symbol);
-  return c.symbol+fmt(amount)+(ambiguous?" "+code:"");
+  return c.symbol+fmtDec(amount)+(ambiguous?" "+code:"");
 }
 let fxCache=null;try{fxCache=JSON.parse(localStorage.getItem("ledgerFxRates"));}catch(e){}
 let fxManual={};try{fxManual=JSON.parse(localStorage.getItem("ledgerFxManual"))||{};}catch(e){}
@@ -944,7 +951,7 @@ function editEntry(id){
         <option value="income" ${e.type==="income"?"selected":""}>收入</option>
       </select></div>
     <div class="field"><label>分類</label><select id="e_cat">${catOpts(e.type)}</select></div>
-    <div class="field"><label>金額</label><input type="number" id="e_amt" inputmode="numeric" step="1" value="${roundAmt(e.amount)}"></div>
+    <div class="field"><label>金額</label><input type="number" id="e_amt" inputmode="decimal" step="any" value="${e.amount}"></div>
     <div class="field"><label>日期</label><input type="date" id="e_date" value="${e.date}"></div>
     <div class="field"><label>店家</label><input type="text" id="e_store" value="${esc(e.store||"")}"></div>
     <div class="field"><label>備註</label><input type="text" id="e_note" value="${esc(e.note||"")}"></div>
@@ -958,7 +965,7 @@ function catOptions(t){return ledger().categories[t].map(c=>`<option>${esc(c)}</
 function updateEntry(id){
   const e=ledger().entries.find(x=>x.id===id);if(!e)return;
   const amt=parseFloat(document.getElementById("e_amt").value);
-  if(!amt||amt<=0){toast("金額要大於 0");return;}
+  if(!amt||amt<=0||Math.round(amt)<=0){toast("金額要大於 0（四捨五入後）");return;}
   e.type=document.getElementById("e_type").value;
   e.category=document.getElementById("e_cat").value;
   e.amount=Math.round(amt);
@@ -1516,7 +1523,7 @@ function editRecurring(id){
         <option value="income" ${type==="income"?"selected":""}>收入</option></select></div>
     <div class="field"><label>分類</label><select id="r_cat">${catOpts}</select></div>
     <div class="field"><label>金額</label>
-      <input type="number" id="r_amt" inputmode="numeric" min="0" step="1" value="${r?roundAmt(r.amount):""}" placeholder="例如 15000"></div>
+      <input type="number" id="r_amt" inputmode="decimal" min="0" step="any" value="${r?r.amount:""}" placeholder="例如 15000"></div>
     <div class="field"><label>每月幾日計入（1–31，月底自動調整）</label>
       <input type="number" id="r_day" inputmode="numeric" min="1" max="31" value="${r?r.day:1}"></div>
     <div class="field"><label>開始月份</label>
@@ -1541,7 +1548,7 @@ function saveRecurring(id){
   if(end&&end<start){toast("結束月份不能早於開始月份");return;}
   const data={type:document.getElementById("r_type").value,
     category:document.getElementById("r_cat").value,
-    amount:Math.round(amt),day:day,startMonth:start,endMonth:end, tag:"",
+    amount:amt,day:day,startMonth:start,endMonth:end, tag:"", // 規則保留小數，每月計入時四捨五入
     note:document.getElementById("r_note").value.trim()};
   if(id){
     const r=L.recurring.find(x=>x.id===id);if(!r)return;
@@ -1771,14 +1778,14 @@ async function handlePhoto(file){
     ocrState.items=(Array.isArray(result.items)?result.items:[])
       .map(i=>{
         const nm=String(i.name||i.original||"").trim();
-        return{name:nm,amount:i.amount==null?"":roundAmt(i.amount),
+        return{name:nm,amount:i.amount==null?"":+i.amount,
           cat:expCats.includes(i.category)?i.category:classifyItem(nm)};
       })
       .filter(i=>i.name||i.amount!=="");
     ocrState.total=result.total==null?null:+result.total;
     ocrState.store=String(result.store||"").trim();
     if(!ocrState.items.length){
-      ocrState.items=[{name:"",amount:ocrState.total==null?"":roundAmt(ocrState.total),cat:classifyItem("")}];
+      ocrState.items=[{name:"",amount:ocrState.total==null?"":+ocrState.total,cat:classifyItem("")}];
       ocrState.status="沒辨識出品項，請手動填寫（照片盡量讓收據佔滿畫面、光線充足）。";
     }else{
       ocrState.status="辨識完成，每項已個別判斷分類，請確認品項、金額與分類，可直接修改。";
@@ -1793,11 +1800,11 @@ async function handlePhoto(file){
   }
   openOcrModal();
 }
-function ocrSum(){return ocrState.items.reduce((s,i)=>s+roundAmt(i.amount),0);}
+function ocrSum(){return ocrState.items.reduce((s,i)=>s+(parseFloat(i.amount)||0),0);} // 合計顯示整數，記入時逐項四捨五入
 function openOcrModal(){
   if(!ocrState)return;
   const L=ledger(),sum=ocrSum();
-  const diff=ocrState.total==null?null:sum-roundAmt(ocrState.total);
+  const diff=ocrState.total==null?null:roundAmt(sum)-roundAmt(ocrState.total);
   openModal(`
     <h2>📷 收據辨識</h2>
     ${ocrState.preview?`<img id="ocrPreview" src="${ocrState.preview}" alt="收據照片">`:""}
@@ -1810,7 +1817,7 @@ function openOcrModal(){
         <select aria-label="分類" onchange="ocrState.items[${idx}].cat=this.value;ocrState.items[${idx}].catManual=true">
           ${L.categories.expense.map(c=>`<option ${c===i.cat?"selected":""}>${esc(c)}</option>`).join("")}
         </select>
-        <input type="number" inputmode="numeric" step="1" placeholder="金額" value="${i.amount===""?"":roundAmt(i.amount)}"
+        <input type="number" inputmode="decimal" step="any" placeholder="金額" value="${i.amount===""?"":i.amount}"
           oninput="ocrState.items[${idx}].amount=this.value;refreshOcrSum()">
         <button onclick="ocrState.items.splice(${idx},1);openOcrModal()">✕</button>
       </div>`).join("")}</div>
