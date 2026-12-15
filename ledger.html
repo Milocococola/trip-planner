@@ -232,6 +232,9 @@ body.recordMode .fxChip .fxRefresh{width:24px;height:24px;font-size:13px}
 .searchHead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .searchHead h2{flex:1;margin:0}
 .searchSummary{font-size:14.5px;padding:10px 12px;border-radius:10px;background:#242426;border:1px solid #333;margin-bottom:10px;line-height:1.6}
+.searchRow{display:flex;gap:8px;align-items:stretch;margin-bottom:12px}
+.searchRow .search{flex:1;margin-bottom:0}
+.searchRow .btn{flex:0 0 auto;padding:0 18px}
 
 /* v9 記帳主頁一屏完整顯示：不捲整頁，日期用右側滑輪選 */
 body.recordMode{height:100dvh;overflow:hidden;padding-bottom:0;display:flex;flex-direction:column}
@@ -337,7 +340,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v21 2026-12-16";
+const VERSION="v22 2026-12-16";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -1372,20 +1375,34 @@ function updateSearchResults(){
   const box=document.getElementById("searchResults");
   if(box)box.innerHTML=searchResultsHtml();
 }
-let searchComposing=false;
+let searchComposing=false,searchTimer=null;
+function runSearchNow(){
+  const el=document.querySelector(".search");
+  if(el)view.search=el.value;
+  view.searchLimit=200;
+  updateSearchResults(); // 只更新結果區，不重建輸入框，IME 不受影響
+}
+function scheduleSearch(){
+  // 不論是否組字中都排程；觸發時再讀輸入框最新值，避開 iOS compositionend/input 順序問題
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(runSearchNow,150);
+}
 function searchInput(el,ev){
   view.search=el.value;view.searchLimit=200;
-  if(searchComposing||(ev&&ev.isComposing))return; // 中文組字中不重繪，保住 IME
-  updateSearchResults(); // 只更新結果區，不重建輸入框
+  scheduleSearch();
 }
 function searchHtml(){
   return `<div class="card">
     <div class="searchHead"><h2>🔍 搜尋</h2>
       <button class="btn ghost" onclick="view.search='';view.searchLimit=200;render()">清除</button></div>
+    <div class="searchRow">
     <input class="search" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" placeholder="金額、備註、類別、店家、日期…" value="${esc(view.search)}"
       oncompositionstart="searchComposing=true"
-      oncompositionend="searchComposing=false;searchInput(this,event)"
+      oncompositionend="searchComposing=false;scheduleSearch()"
+      onkeydown="if(event.key==='Enter'){event.preventDefault();clearTimeout(searchTimer);runSearchNow();this.blur();}"
       oninput="searchInput(this,event)">
+    <button class="btn" onclick="clearTimeout(searchTimer);runSearchNow()">搜尋</button>
+    </div>
     <div id="searchResults">${searchResultsHtml()}</div>
   </div>`;
 }
