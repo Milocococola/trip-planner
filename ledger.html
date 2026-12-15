@@ -55,7 +55,7 @@ main{max-width:760px;margin:0 auto;padding:12px}
 .entry .acts{flex:0 0 auto;display:flex;gap:5px}
 .entry .acts button{border:1px solid var(--border);background:#fff;border-radius:9px;padding:7px 9px;font-size:13.5px;font-weight:900;cursor:pointer;color:var(--teal);white-space:nowrap}
 .entry .acts button.del{color:var(--coral)}
-.ocrItem select{flex:0 0 104px;padding:11px 5px;border:1px solid var(--border);border-radius:10px;font-size:15px;background:#fff;color:var(--ink)}
+.ocrItem select{flex:1;min-width:0;padding:11px 8px;border:1px solid var(--border);border-radius:10px;font-size:16px;background:#fff;color:var(--ink)}
 .fileHidden{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 .photoRow label{flex:1;border-radius:14px;padding:15px 6px;font-size:17px;font-weight:900;cursor:pointer;white-space:nowrap;text-align:center}
 .toast button{margin-left:10px;border:0;background:var(--mango);color:#4a2f00;border-radius:999px;padding:4px 13px;font-weight:900;cursor:pointer}
@@ -126,10 +126,13 @@ nav.tabs .tabBadge{position:absolute;top:1px;left:50%;transform:translateX(-38%)
 .field input,.field select{width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;font-size:16px;background:#fff;color:var(--ink)}
 .btnRow{display:flex;gap:9px;margin-top:14px}
 .btnRow .btn{flex:1}
-.ocrItem{display:flex;gap:7px;margin-bottom:8px;align-items:center}
-.ocrItem input[type=text]{flex:1;min-width:0;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:15.5px}
-.ocrItem input[type=number]{flex:0 0 86px;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:15.5px;text-align:right}
-.ocrItem button{flex:0 0 38px;height:42px;border:0;border-radius:10px;background:var(--pink);color:var(--coral);font-weight:900;cursor:pointer}
+.ocrItem{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;padding:10px;border:1px solid var(--border);border-radius:14px}
+.ocrNameRow{display:flex}
+.ocrMetaRow{display:flex;gap:8px;align-items:center}
+.ocrItem input[type=text]{width:100%;min-width:0;min-height:48px;padding:12px;border:1px solid var(--border);border-radius:10px;font-size:16px}
+.ocrItem input[type=number]{flex:0 0 118px;min-width:0;min-height:48px;padding:12px;border:1px solid var(--border);border-radius:10px;font-size:16px;text-align:right}
+.ocrItem select{min-height:48px}
+.ocrItem button{flex:0 0 42px;height:48px;border:0;border-radius:10px;background:var(--pink);color:var(--coral);font-weight:900;cursor:pointer}
 #ocrPreview{width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:#f5efe4;margin-bottom:10px}
 .statusLine{font-size:14.5px;padding:10px 12px;border-radius:10px;background:#fff8ea;border:1px solid var(--border);margin-bottom:10px}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#2b2118;color:#fff;padding:11px 20px;border-radius:999px;font-size:15px;font-weight:700;z-index:80;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw;text-align:center}
@@ -341,7 +344,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v27 2026-12-16";
+const VERSION="v28 2026-12-16";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -1830,15 +1833,19 @@ function openOcrModal(){
     <div class="statusLine">${esc(ocrState.status)}</div>
     <div id="ocrItems">${ocrState.items.map((i,idx)=>`
       <div class="ocrItem">
-        <input type="text" placeholder="品項" value="${esc(i.name)}"
-          oninput="ocrState.items[${idx}].name=this.value"
-          onchange="if(!ocrState.items[${idx}].catManual){ocrState.items[${idx}].cat=classifyItem(this.value);openOcrModal();}">
-        <select aria-label="分類" onchange="ocrState.items[${idx}].cat=this.value;ocrState.items[${idx}].catManual=true">
-          ${L.categories.expense.map(c=>`<option ${c===i.cat?"selected":""}>${esc(c)}</option>`).join("")}
-        </select>
-        <input type="number" inputmode="decimal" step="any" placeholder="金額" value="${i.amount===""?"":i.amount}"
-          oninput="ocrState.items[${idx}].amount=this.value;refreshOcrSum()">
-        <button onclick="ocrState.items.splice(${idx},1);openOcrModal()">✕</button>
+        <div class="ocrNameRow">
+          <input type="text" placeholder="品項名稱" aria-label="品項名稱" value="${esc(i.name)}"
+            oninput="ocrState.items[${idx}].name=this.value"
+            onchange="if(!ocrState.items[${idx}].catManual){ocrState.items[${idx}].cat=classifyItem(this.value);openOcrModal();}">
+        </div>
+        <div class="ocrMetaRow">
+          <input type="number" inputmode="decimal" step="any" placeholder="金額" aria-label="金額" value="${i.amount===""?"":i.amount}"
+            oninput="ocrState.items[${idx}].amount=this.value;refreshOcrSum()">
+          <select aria-label="分類" onchange="ocrState.items[${idx}].cat=this.value;ocrState.items[${idx}].catManual=true">
+            ${L.categories.expense.map(c=>`<option ${c===i.cat?"selected":""}>${esc(c)}</option>`).join("")}
+          </select>
+          <button aria-label="刪除品項" onclick="ocrState.items.splice(${idx},1);openOcrModal()">✕</button>
+        </div>
       </div>`).join("")}</div>
     <button class="btn ghost" onclick="ocrState.items.push({name:'',amount:'',cat:classifyItem('')});openOcrModal()">＋ 加一項</button>
     <div class="statusLine" id="ocrSumLine" style="margin-top:10px">品項合計 <b>${fmt(sum)}</b>${ocrState.total==null?"":`／收據總額 <b>${fmt(ocrState.total)}</b>${diff===0?" ✓ 相符":"（差 "+fmt(diff)+"）"}`}</div>
