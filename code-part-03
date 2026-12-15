@@ -1,0 +1,150 @@
+  if (!validPassword_(password)) return jsonOut_({ ok: false, error: 'weak_password' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var users = readLedgerUsers_();
+    var role = 'user';
+    if (!users.length) {
+      role = 'admin'; // 第一位註冊者成為管理者
+    } else {
+      var admin = ledgerAuth_(
+        payload.adminUsername || payload.authUsername,
+        payload.adminToken || payload.authToken);
+      if (!admin || admin.role !== 'admin') {
+        return jsonOut_({ ok: false, error: 'register_closed' });
+      }
+    }
+    if (findLedgerUser_(users, username)) {
+      return jsonOut_({ ok: false, error: 'username_taken' });
+    }
+    var salt = Utilities.getUuid().replace(/-/g, '');
+    var sheet = getOrCreateSheet_(LEDGER_USERS_SHEET);
+    sheet.appendRow([username, salt, sha256Hex_(salt + password), '',
+      new Date().toISOString(), false, role, 0, 0]);
+    var user = findLedgerUser_(readLedgerUsers_(), username);
+    var token = issueToken_(user);
+    return jsonOut_({ ok: true, username: username, token: token, role: role });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ledgerLogin_(payload) {
+  var username = String(payload.username || '').trim();
+  var password = String(payload.password || '');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var user = findLedgerUser_(readLedgerUsers_(), username);
+    var now = Date.now();
+    if (!user || user.disabled || user.lockedUntil > now ||
+        !constEq_(sha256Hex_(user.salt + password), user.hash)) {
+      if (user && !user.disabled && user.lockedUntil <= now) {
+        var fails = user.failCount + 1;
+        if (fails >= 10) {
+          setUserCell_(user, 8, 0);
+          setUserCell_(user, 9, now + 10 * 60 * 1000); // 鎖 10 分鐘
+        } else {
+          setUserCell_(user, 8, fails);
+        }
+      }
+      return jsonOut_({ ok: false, error: 'bad_login' });
+    }
+    if (user.failCount || user.lockedUntil) {
+      setUserCell_(user, 8, 0);
+      setUserCell_(user, 9, 0);
+    }
+    var token = issueToken_(user);
+    return jsonOut_({ ok: true, username: user.username, token: token, role: user.role });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 讀某使用者的帳本 JSON 物件；無資料回 null。呼叫端需已持鎖或可接受競態。 */
+function readLedgerData_(username) {
+  var sheet = getOrCreateSheet_(LEDGER_DATA_SHEET);
+  var lastRow = sheet.getLastRow(), lastCol = sheet.getLastColumn();
+  if (lastRow < 1 || lastCol < 2) return null;
+  var names = sheet.getRange(1, 1, lastRow, 1).getValues();
+  for (var i = 0; i < names.length; i++) {
+    if (String(names[i][0]) === username) {
+      var chunks = sheet.getRange(i + 1, 2, 1, lastCol - 1).getValues()[0];
+      var text = chunks.map(function (c) { return String(c || ''); }).join('');
+      if (!text) return null;
+      try { return JSON.parse(text); } catch (e) { return null; }
+    }
+  }
+  return null;
+}
+
+/** 寫某使用者的帳本（分塊）。呼叫端需持鎖。 */
+function writeLedgerData_(username, ledger) {
+  var text = JSON.stringify(ledger);
+  var sheet = getOrCreateSheet_(LEDGER_DATA_SHEET);
+  var lastRow = sheet.getLastRow();
+  var row = 0;
+  if (lastRow >= 1) {
+    var names = sheet.getRange(1, 1, lastRow, 1).getValues();
+    for (var i = 0; i < names.length; i++) {
+      if (String(names[i][0]) === username) { row = i + 1; break; }
+    }
+  }
+  if (!row) row = lastRow + 1;
+  var chunks = [];
+  for (var p = 0; p < text.length; p += LEDGER_CHUNK) {
+    chunks.push(text.slice(p, p + LEDGER_CHUNK));
+  }
+  if (!chunks.length) chunks = [''];
+  var width = Math.max(sheet.getLastColumn(), chunks.length + 1);
+  sheet.getRange(row, 1, 1, width).clearContent();
+  sheet.getRange(row, 1, 1, chunks.length + 1)
+    .setValues([[username].concat(chunks)]);
+}
+
+function ledgerGet_(payload) {
+  var user = ledgerAuth_(payload.username, payload.token);
+  if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ledger = readLedgerData_(user.username);
+    if (!ledger && user.role === 'admin') {
+      /* v1 單人版資料存在共用物件的 data.ledger，admin 首次登入自動繼承 */
+      try {
+        var raw = getSheet_().getRange(CELL).getValue();
+        var shared = raw ? JSON.parse(String(raw)) : null;
+        if (shared && shared.ledger && typeof shared.ledger === 'object') {
+          ledger = shared.ledger;
+          writeLedgerData_(user.username, ledger);
+        }
+      } catch (e) { /* 繼承失敗就當空帳本，不擋登入 */ }
+    }
+    return jsonOut_({ ok: true, ledger: ledger || { entries: [] } });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ledgerSave_(payload) {
+  var user = ledgerAuth_(payload.username, payload.token);
+  if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
+  var ledger = payload.ledger;
+  if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger) ||
+      (ledger.entries !== undefined && !Array.isArray(ledger.entries))) {
+    return jsonOut_({ ok: false, error: 'bad_ledger' });
+  }
+  if (JSON.stringify(ledger).length > LEDGER_MAX_JSON) {
+    return jsonOut_({ ok: false, error: 'ledger_too_large' });
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    writeLedgerData_(user.username, ledger);
+  } finally {
+    lock.releaseLock();
+  }
+  return jsonOut_({ ok: true, savedAt: new Date().toISOString() });
+}
+
+function ledgerChangePassword_(payload) {

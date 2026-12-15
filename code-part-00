@@ -1,0 +1,150 @@
+/**
+ * 旅程規劃同步後端（Google Apps Script + Google Sheet）
+ * 整包 JSON 存在工作表「data」的 A1 儲存格，簡單可靠。
+ *
+ * 安全：前端放在公開的 GitHub Pages，原始碼任何人看得到，
+ * 所以同步網址本身不能當鑰匙。每次讀寫都要帶存取鑰匙：
+ *   讀取 GET  ?k=<鑰匙>
+ *   寫入 POST {"key":"<鑰匙>","data":{trips:[...]}}
+ *   照片 POST {"key":"<鑰匙>","action":"uploadPhoto","name":"x.jpg",
+ *              "mime":"image/jpeg","data":"<base64>"}
+ *        → 存到 Drive 資料夾「旅程規劃照片」，回傳 {ok:true,url:"..."}
+ *        同步 JSON 只存照片 URL，不存 base64（Sheet A1 有 5 萬字元上限）。
+ *        首次部署此版會多要求 Google Drive 授權，重新部署時按允許即可。
+ *   翻譯 POST {"key":"<鑰匙>","action":"translate","text":"<品名>"}
+ *        → 用 Gemini 翻成繁體中文，回傳 {ok:true,text:"..."}。
+ *        Gemini 金鑰存在指令碼屬性（見下方雙金鑰說明）；兩把都未設定時回
+ *        {ok:false,error:"no_ai_key"}，前端會改用免費翻譯備援。
+ *   辨識 POST {"key":"<鑰匙>","action":"ocrPhoto","kind":"expense"|"souvenir",
+ *              "mime":"image/jpeg","data":"<base64>","dest":"目的地"}
+ *        → 用 Gemini 視覺辨識照片（收據拆品項/商品包裝品名，
+ *          品名已翻成繁體中文），回傳 {ok:true,result:{...}}；
+ *          兩把金鑰都未設定回 no_ai_key，前端改用手機端 Tesseract 備援。
+ *   AI 問答 POST {"key":"<鑰匙>","action":"askAi","question":"這是什麼？",
+ *              "imageBase64":"<base64，可省略>","mime":"image/jpeg",
+ *              "context":"旅程目的地等背景，可省略"}
+ *        → 用 Gemini 看照片＋問題，以繁體中文回答，回傳 {ok:true,answer:"..."}；
+ *          兩把金鑰都未設定回 no_ai_key。
+ *   Gemini 雙金鑰：優先用指令碼屬性 GEMINI_KEY_2（另一個帳號），
+ *        額度滿（HTTP 429）或被拒（HTTP 403）時自動改用 GEMINI_KEY
+ *        （原帳號）重試一次；任一把有設定即可，兩把都沒設定回 no_ai_key。
+ * 鑰匙存在 Apps Script 的「指令碼屬性」ACCESS_KEY，
+ * 不寫在程式碼裡（Code.gs 就算被公開也沒關係）。
+ * 家人用分享連結 https://<帳號>.github.io/trip-planner/#k=<鑰匙> 開啟即可，
+ * # 後面的鑰匙不會送到 GitHub。
+ *
+ * 設定鑰匙：Apps Script 編輯器左側「專案設定」→「指令碼屬性」
+ *           → 新增屬性 ACCESS_KEY，值填一串隨機字串（至少 20 字元）。
+ *           →（選用）新增屬性 GEMINI_KEY，值填 Gemini API 金鑰，
+ *             即可啟用 AI 翻譯、AI 照片辨識與 AI 問答；不設定也不影響
+ *             其他功能（照片辨識會改用手機端 Tesseract）。
+ *           →（選用）再新增屬性 GEMINI_KEY_2，值填另一個帳號的
+ *             Gemini API 金鑰：AI 功能會優先用 GEMINI_KEY_2 的額度，
+ *             額度滿（429）或被拒（403）時自動切換 GEMINI_KEY 重試一次。
+ *             只設定其中一把也可以，兩把都沒設定時 AI 功能回 no_ai_key。
+ * 部署：部署 > 新增部署作業 > 網頁應用程式
+ *       執行身分：我；存取權：任何人
+ * 改完程式碼要「部署 > 管理部署作業 > 編輯 > 新版本」才會生效。
+ */
+
+var SHEET_NAME = 'data';
+var CELL = 'A1';
+
+function getSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) sheet = ss.insertSheet(SHEET_NAME);
+  return sheet;
+}
+
+function jsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/** 沒設定鑰匙時一律拒絕（fail closed），避免忘記設定就全公開。 */
+function keyOk_(given) {
+  var expected = PropertiesService.getScriptProperties().getProperty('ACCESS_KEY');
+  if (!expected || !given) return false;
+  given = String(given);
+  if (given.length !== expected.length) return false;
+  var diff = 0;
+  for (var i = 0; i < expected.length; i++) {
+    diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/** 讀取全部資料：需要 ?k=<鑰匙>；尚無資料時回傳空 trips */
+function doGet(e) {
+  if (!keyOk_(e && e.parameter && e.parameter.k)) {
+    return jsonOut_({ ok: false, error: 'unauthorized' });
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var raw = getSheet_().getRange(CELL).getValue();
+    if (!raw) return jsonOut_({ trips: [] });
+    // 直接回傳儲存的 JSON 文字
+    return ContentService
+      .createTextOutput(String(raw))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+var PHOTO_FOLDER = '旅程規劃照片';
+
+/** 照片上傳：驗證鑰匙後存到 Drive 資料夾，設為知道連結的人可檢視，回傳縮圖 URL */
+function uploadPhoto_(payload) {
+  var mime = String(payload.mime || 'image/jpeg');
+  if (['image/jpeg', 'image/png', 'image/webp'].indexOf(mime) < 0) {
+    return jsonOut_({ ok: false, error: '不支援的圖片格式' });
+  }
+  var b64 = String(payload.data || '');
+  if (!b64 || b64.length > 8 * 1024 * 1024) { // base64 上限約 8MB（前端已壓縮，正常遠小於此）
+    return jsonOut_({ ok: false, error: '照片太大或沒有資料' });
+  }
+  var name = String(payload.name || 'photo.jpg').replace(/[^\w.\-]/g, '_').slice(0, 80);
+  var folders = DriveApp.getFoldersByName(PHOTO_FOLDER);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(PHOTO_FOLDER);
+  var blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, name);
+  var file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return jsonOut_({
+    ok: true,
+    id: file.getId(),
+    url: 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w800'
+  });
+}
+
+/**
+ * Gemini 金鑰清單（優先順序）：GEMINI_KEY_2（另一個帳號，優先用他的額度）
+ * → GEMINI_KEY（原帳號，備援）。任一把有設定就可用；都沒設定回空陣列。
+ * 金鑰只存在指令碼屬性，不進前端原始碼。
+ */
+function geminiKeys_() {
+  var props = PropertiesService.getScriptProperties();
+  var keys = [];
+  var key2 = String(props.getProperty('GEMINI_KEY_2') || '').trim();
+  var key1 = String(props.getProperty('GEMINI_KEY') || '').trim();
+  if (key2) keys.push(key2);
+  if (key1) keys.push(key1);
+  return keys;
+}
+
+/**
+ * 共用 Gemini 呼叫：先用第一把金鑰，HTTP 429（額度滿）或 403（被拒）
+ * 時自動改用下一把重試一次；其他錯誤不切換、照原樣回報。
+ * 回傳 {status, data, text}（成功）或 {error:'no_ai_key'|'gemini_http_<status>'}。
+ * 網路例外直接往外丟，由呼叫端 catch 成 gemini_failed（不切換金鑰）。
+ * 注意：不要加 generationConfig，此模型曾因此回 400。
+ */
+function geminiFetch_(parts) {
+  var keys = geminiKeys_();
+  if (!keys.length) return { error: 'no_ai_key' };
+  for (var i = 0; i < keys.length; i++) {
+    var response = UrlFetchApp.fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=' +

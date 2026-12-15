@@ -1,0 +1,139 @@
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var user = ledgerAuth_(payload.username, payload.token);
+    if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
+    if (!constEq_(sha256Hex_(user.salt + String(payload.oldPassword || '')), user.hash)) {
+      return jsonOut_({ ok: false, error: 'bad_login' });
+    }
+    if (!validPassword_(payload.newPassword)) {
+      return jsonOut_({ ok: false, error: 'weak_password' });
+    }
+    var salt = Utilities.getUuid().replace(/-/g, '');
+    setUserCell_(user, 2, salt);
+    setUserCell_(user, 3, sha256Hex_(salt + String(payload.newPassword)));
+    user.tokenHash = '';
+    setUserCell_(user, 4, ''); // 舊 token 全部失效
+    var token = issueToken_(user);
+    return jsonOut_({ ok: true, token: token });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ledgerAdmin_(payload) {
+  var user = ledgerAuth_(payload.username, payload.token);
+  if (!user || user.role !== 'admin') return null;
+  return user;
+}
+
+function ledgerAdminList_(payload) {
+  if (!ledgerAdmin_(payload)) return jsonOut_({ ok: false, error: 'unauthorized' });
+  var users = readLedgerUsers_().map(function (u) {
+    return { username: u.username, role: u.role, disabled: u.disabled, createdAt: u.createdAt };
+  });
+  return jsonOut_({ ok: true, users: users });
+}
+
+function ledgerAdminReset_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (!ledgerAdmin_(payload)) return jsonOut_({ ok: false, error: 'unauthorized' });
+    if (!validPassword_(payload.newPassword)) {
+      return jsonOut_({ ok: false, error: 'weak_password' });
+    }
+    var target = findLedgerUser_(readLedgerUsers_(), String(payload.target || ''));
+    if (!target) return jsonOut_({ ok: false, error: 'no_such_user' });
+    var salt = Utilities.getUuid().replace(/-/g, '');
+    setUserCell_(target, 2, salt);
+    setUserCell_(target, 3, sha256Hex_(salt + String(payload.newPassword)));
+    setUserCell_(target, 4, ''); // 強制該使用者重新登入
+    setUserCell_(target, 8, 0);
+    setUserCell_(target, 9, 0);
+    return jsonOut_({ ok: true });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ledgerAdminDisable_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var admin = ledgerAdmin_(payload);
+    if (!admin) return jsonOut_({ ok: false, error: 'unauthorized' });
+    var target = findLedgerUser_(readLedgerUsers_(), String(payload.target || ''));
+    if (!target) return jsonOut_({ ok: false, error: 'no_such_user' });
+    if (target.username === admin.username) {
+      return jsonOut_({ ok: false, error: 'cannot_disable_self' });
+    }
+    var disabled = payload.disabled === true;
+    setUserCell_(target, 6, disabled);
+    if (disabled) setUserCell_(target, 4, ''); // 停用即撤銷所有登入
+    return jsonOut_({ ok: true, disabled: disabled });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * 儲存全部資料：接收 {"key":..., "data":{trips:[...]}}，驗證鑰匙後寫入 A1
+ * 照片上傳：接收 {"key":..., "action":"uploadPhoto", ...}，見 uploadPhoto_
+ * AI 翻譯：接收 {"key":..., "action":"translate", "text":...}，見 translateWithGemini_
+ * AI 辨識：接收 {"key":..., "action":"ocrPhoto", ...}，見 ocrPhoto_
+ * AI 問答：接收 {"key":..., "action":"askAi", ...}，見 askAi_
+ * 未帶正確鑰匙一律拒絕（fail closed）。
+ */
+function doPost(e) {
+  try {
+    var body = (e && e.postData && e.postData.contents) || '';
+    var payload = JSON.parse(body); // 驗證是合法 JSON
+    if (!payload) {
+      return jsonOut_({ ok: false, error: 'unauthorized' });
+    }
+    /* 記帳帳號 action：以帳號密碼/token 驗證，不需要 ACCESS_KEY */
+    switch (payload.action) {
+      case 'ledgerRegister': return ledgerRegister_(payload);
+      case 'ledgerLogin': return ledgerLogin_(payload);
+      case 'ledgerGet': return ledgerGet_(payload);
+      case 'ledgerSave': return ledgerSave_(payload);
+      case 'ledgerChangePassword': return ledgerChangePassword_(payload);
+      case 'ledgerAdminList': return ledgerAdminList_(payload);
+      case 'ledgerAdminReset': return ledgerAdminReset_(payload);
+      case 'ledgerAdminDisable': return ledgerAdminDisable_(payload);
+    }
+    /* 照片上傳與 AI 辨識：ACCESS_KEY 或記帳帳號+token 任一通過即可 */
+    if (payload.action === 'uploadPhoto' || payload.action === 'ocrPhoto') {
+      if (!keyOk_(payload.key) && !ledgerAuth_(payload.username, payload.token)) {
+        return jsonOut_({ ok: false, error: 'unauthorized' });
+      }
+      return payload.action === 'uploadPhoto'
+        ? uploadPhoto_(payload)   // 不占 Sheet 寫入鎖
+        : ocrPhoto_(payload);     // 不占 Sheet 寫入鎖
+    }
+    if (!keyOk_(payload.key)) {
+      return jsonOut_({ ok: false, error: 'unauthorized' });
+    }
+    if (payload.action === 'translate') {
+      return translateWithGemini_(payload); // 不占 Sheet 寫入鎖
+    }
+    if (payload.action === 'askAi') {
+      return askAi_(payload); // 不占 Sheet 寫入鎖
+    }
+    var data = payload.data;
+    if (!data || !Array.isArray(data.trips)) {
+      return jsonOut_({ ok: false, error: '格式錯誤：需要 {key, data:{trips:[...]}}' });
+    }
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      getSheet_().getRange(CELL).setValue(JSON.stringify(data));
+    } finally {
+      lock.releaseLock();
+    }
+    return jsonOut_({ ok: true, savedAt: new Date().toISOString() });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err) });
+  }
+}
