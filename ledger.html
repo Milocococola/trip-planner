@@ -282,7 +282,29 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v10 2026-12-16";
+const VERSION="v11 2026-12-16";
+/* 主畫面 app 可能停在舊版快取：開啟時（有網路才）抓最新版比對版本戳，
+   有新版就自動換到 ?v=<新版>；sessionStorage 記住已嘗試的版本，避免無限重載。 */
+(function checkForUpdate(){
+  if(!navigator.onLine)return;
+  const cur=parseInt((VERSION.match(/^v(\d+)/)||[])[1],10);
+  if(!cur)return;
+  fetch(location.pathname+"?ts="+Date.now(),{cache:"no-store",credentials:"same-origin"})
+    .then(r=>r.ok?r.text():"")
+    .then(html=>{
+      const m=html.match(/const VERSION="v(\d+)/);
+      if(!m)return;
+      const latest=parseInt(m[1],10);
+      if(!(latest>cur))return;
+      const key="ledgerUpdateTried";
+      try{
+        if(sessionStorage.getItem(key)===String(latest))return;
+        sessionStorage.setItem(key,String(latest));
+      }catch(e){}
+      location.replace(location.pathname+"?v="+latest+location.hash);
+    })
+    .catch(()=>{});
+})();
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
 const DEF_TAGS=["現金","信用卡","悠遊卡","Line Pay","銀行轉帳"];

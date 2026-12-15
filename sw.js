@@ -1,6 +1,7 @@
 /* 旅程規劃 service worker：HTML 網路優先（不拿舊版），靜態檔快取優先，離線可開啟看本機資料 */
-var CACHE = 'trip-planner-v1';
-var ASSETS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+var CACHE = 'trip-planner-v2';
+var ASSETS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
+  'ledger.html', 'ledger-manifest.json', 'icon-ledger-192.png', 'icon-ledger-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
@@ -25,16 +26,16 @@ self.addEventListener('fetch', function (e) {
   if (url.origin !== self.location.origin) return; // 同步 API、天氣、圖片走網路，不快取
 
   var isHtml = req.mode === 'navigate' ||
-    url.pathname.endsWith('/') || url.pathname.endsWith('index.html');
+    url.pathname.endsWith('/') || url.pathname.endsWith('.html');
   if (isHtml) {
     // 網路優先：有網路拿最新版並更新快取，離線用快取開啟
     e.respondWith(
       fetch(req).then(function (res) {
         var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put('index.html', copy); });
+        caches.open(CACHE).then(function (c) { c.put(url.pathname, copy); });
         return res;
       }).catch(function () {
-        return caches.match('index.html', { ignoreSearch: true });
+        return caches.match(url.pathname, { ignoreSearch: true });
       })
     );
     return;
