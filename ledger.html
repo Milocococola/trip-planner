@@ -205,6 +205,19 @@ nav.tabs{background:#111;border-top-color:#2c2c2e}nav.tabs button{color:#8e8e93}
 .chip{background:#123b38;color:#00b8a9}.chip button{background:#242426}
 .btn.ghost{background:#123b38;color:#00b8a9}
 .legend div:active{background:#242426}
+.photoIcons button{width:38px;height:38px;border-radius:50%;background:#1c1c1e;border:1px solid #333;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;color:#f2f2f7}
+.photoIcons .spacer{flex:1}
+.recRow{padding:11px 2px;border-bottom:1px solid #2c2c2e}
+.recRow .top{display:flex;align-items:center;gap:8px}
+.recRow .nm{flex:1;font-weight:900;font-size:16px;min-width:0}
+.recRow .amt{font-weight:900;font-size:17px;white-space:nowrap}
+.recRow .meta2{color:var(--muted);font-size:13.5px;margin-top:3px;line-height:1.5}
+.recRow .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.recRow .acts button{border:1px solid #333;background:#242426;border-radius:9px;padding:7px 12px;font-size:13.5px;font-weight:900;cursor:pointer;color:#00b8a9}
+.recRow .acts button.del{color:#ff6961}
+.searchHead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.searchHead h2{flex:1;margin:0}
+.searchSummary{font-size:14.5px;padding:10px 12px;border-radius:10px;background:#242426;border:1px solid #333;margin-bottom:10px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -222,7 +235,7 @@ nav.tabs{background:#111;border-top-color:#2c2c2e}nav.tabs button{color:#8e8e93}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v7 2026-12-16";
+const VERSION="v8 2026-12-16";
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
 const DEF_TAGS=["現金","信用卡","悠遊卡","Line Pay","銀行轉帳"];
@@ -238,7 +251,7 @@ let loadedRemote=false;  // 沒成功讀到雲端前不回存，避免覆蓋雲�
 let syncMsg="";
 let loginMode="login",loginErr="",adminUsers=null;
 let view={tab:"record",type:"expense",cat:"餐飲",amount:"",date:today(),tag:"",note:"",addingCat:false,month:monthOf(today()),reportType:"expense",search:"",
-  reportPeriod:"month",reportYear:new Date().getFullYear(),rangeStart:monthOf(today())+"-01",rangeEnd:today()};
+  reportPeriod:"month",reportYear:new Date().getFullYear(),rangeStart:monthOf(today())+"-01",rangeEnd:today(),searchLimit:200};
 let ocrState=null; // {items:[{name,amount,cat}],total,store,photoUrl,preview,status,tag,date}
 
 function today(){const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
@@ -255,6 +268,7 @@ function ledger(){
   if(!Array.isArray(L.categories.expense)||!L.categories.expense.length)L.categories.expense=DEF_EXP.slice();
   if(!Array.isArray(L.categories.income)||!L.categories.income.length)L.categories.income=DEF_INC.slice();
   if(!Array.isArray(L.tags)||!L.tags.length)L.tags=DEF_TAGS.slice();
+  if(!Array.isArray(L.recurring))L.recurring=[];
   return L;
 }
 function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.style.pointerEvents="none";t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200);}
@@ -303,11 +317,14 @@ async function init(){
     const local=loadLocal();
     const localEntries=local&&Array.isArray(local.entries)?local.entries:[];
     ledgerData=res.ledger;loadedRemote=true;ledger();
-    if(!ledgerData.entries.length&&localEntries.length){ledgerData=local;ledger();persist();}
+    if(!ledgerData.entries.length&&localEntries.length){ledgerData=local;ledger();}
+    const gen=generateRecurring(ledger(),today());
+    if(gen){persist();toast("週期付款已自動計入 "+gen+" 筆 ✓");}
     saveLocal();
     setSync("已同步 ✓ "+auth.username);
   }catch(e){
     loadedRemote=false;
+    if(generateRecurring(ledger(),today()))saveLocal();
     setSync("⚠️ 連不上雲端，先用本機資料");
   }
   render();
@@ -379,6 +396,7 @@ function render(){
   if(view.tab==="record")app.innerHTML=recordHtml();
   else if(view.tab==="ledger")app.innerHTML=ledgerHtml();
   else if(view.tab==="report")app.innerHTML=reportHtml();
+  else if(view.tab==="search")app.innerHTML=searchHtml();
   else app.innerHTML=settingsHtml();
   if(view.tab==="record"){
     if(view.addingCat){
@@ -426,6 +444,9 @@ function recordHtml(){
     </div>
   </div>
   <div class="photoIcons">
+    <button title="搜尋" onclick="openSearch()">🔍</button>
+    <button title="週期付款" onclick="goRecurring()">🔁</button>
+    <span class="spacer"></span>
     <label for="camInput" title="拍照記帳">📷</label>
     <label for="albumInput" title="選取照片">🖼️</label>
   </div>
@@ -696,8 +717,6 @@ function totalsHtml(list){
 }
 function ledgerHtml(){
   let list=monthEntries(view.month);
-  const q=view.search.trim();
-  if(q)list=list.filter(e=>[e.category,e.note,e.store,e.tag].join(" ").includes(q));
   list=list.slice().sort((a,b)=>(b.date+a.id).localeCompare(a.date+b.id));
   let body="",lastDay="";
   for(const e of list){
@@ -705,9 +724,8 @@ function ledgerHtml(){
     body+=entryHtml(e);
   }
   return `<div class="card">${monthBarHtml()}${totalsHtml(monthEntries(view.month))}
-    <input class="search" type="search" placeholder="🔍 搜尋分類、店家、備註…" value="${esc(view.search)}"
-      oninput="view.search=this.value;render();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)">
-    ${list.length?body:'<div class="empty">這個月沒有符合的紀錄</div>'}
+    <button class="btn ghost wide" style="margin:0 0 12px" onclick="openSearch()">🔍 搜尋全部紀錄（金額、備註、類別…）</button>
+    ${list.length?body:'<div class="empty">這個月沒有紀錄</div>'}
   </div>`;
 }
 
@@ -823,6 +841,187 @@ function reportDetail(cat){
     <div class="btnRow"><button class="btn" onclick="closeModal()">← 返回報表</button></div>`);
 }
 
+
+/* ---------- 搜尋（全部紀錄、所有欄位） ---------- */
+function openSearch(){view.tab="search";view.searchLimit=200;render();
+  const s=document.querySelector(".search");if(s)s.focus();}
+function searchMatches(e,keywords){
+  const hay=[e.amount,String(e.amount),fmt(e.amount),e.note,e.category,e.store,e.tag,e.date,
+    e.type==="income"?"收入":"支出"].filter(x=>x!=null&&x!=="").join(" ").toLowerCase();
+  return keywords.every(k=>hay.includes(k));
+}
+function searchHtml(){
+  const q=view.search.trim();
+  const keywords=q.toLowerCase().split(/\s+/).filter(Boolean);
+  let results=[];
+  if(keywords.length){
+    results=ledger().entries.filter(e=>searchMatches(e,keywords))
+      .slice().sort((a,b)=>(b.date+String(b.id)).localeCompare(a.date+String(a.id)));
+  }
+  const exp=results.filter(e=>e.type==="expense").reduce((s,e)=>s+e.amount,0);
+  const inc=results.filter(e=>e.type==="income").reduce((s,e)=>s+e.amount,0);
+  const shown=results.slice(0,view.searchLimit);
+  let body="";
+  if(!keywords.length)body='<div class="empty">輸入關鍵字搜尋全部紀錄<br>金額、備註、類別、店家、標籤、日期都可以<br>多個關鍵字用空格分開，全部都要符合</div>';
+  else if(!results.length)body='<div class="empty">找不到符合「'+esc(q)+'」的紀錄</div>';
+  else body=shown.map(entryHtml).join("")+
+    (results.length>shown.length?`<button class="btn ghost wide" onclick="view.searchLimit+=200;render()">顯示更多（已顯示 ${shown.length} / ${results.length} 筆）</button>`:"");
+  return `<div class="card">
+    <div class="searchHead"><h2>🔍 搜尋</h2>
+      <button class="btn ghost" onclick="view.search='';view.searchLimit=200;render()">清除</button></div>
+    <input class="search" type="search" placeholder="金額、備註、類別、店家、標籤、日期…" value="${esc(view.search)}"
+      oninput="view.search=this.value;view.searchLimit=200;render();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)">
+    ${keywords.length?`<div class="searchSummary">共 <b>${results.length}</b> 筆・支出合計 <b style="color:var(--coral)">${fmt(exp)}</b>・收入合計 <b style="color:var(--blue)">${fmt(inc)}</b></div>`:""}
+    ${body}
+  </div>`;
+}
+
+/* ---------- 週期付款 ---------- */
+function recurringDateFor(rule,monthKey){
+  const[y,m]=monthKey.split("-").map(Number);
+  const d=Math.min(Math.max(1,rule.day||1),daysInMonth(y,m));
+  return monthKey+"-"+pad(d);
+}
+function generateRecurring(L,todayStr){
+  if(!Array.isArray(L.recurring))L.recurring=[];
+  if(!Array.isArray(L.entries))L.entries=[];
+  const curMonth=monthOf(todayStr);
+  const ids=new Set(L.entries.map(e=>e.id));
+  let count=0;
+  for(const rule of L.recurring){
+    if(rule.paused)continue;
+    if(!Array.isArray(rule.generated))rule.generated=[];
+    const start=rule.startMonth||curMonth;
+    let end=rule.endMonth&&rule.endMonth<curMonth?rule.endMonth:curMonth;
+    for(let mk=start;mk<=end;mk=shiftMonth(mk,1)){
+      if(rule.generated.includes(mk))continue;
+      const date=recurringDateFor(rule,mk);
+      if(date>todayStr)continue; // 本月還沒到日子，先不計
+      const id="rec_"+rule.id+"_"+mk.replace("-","");
+      if(!ids.has(id)){
+        L.entries.push({id:id,date:date,type:rule.type,category:rule.category,
+          amount:rule.amount,tag:rule.tag||"",note:rule.note||"",store:"",photo:"",
+          recurringId:rule.id});
+        ids.add(id);count++;
+      }
+      rule.generated.push(mk);
+    }
+  }
+  return count;
+}
+function recurringNext(rule){
+  if(rule.paused)return "已暫停";
+  const t=today(),cur=monthOf(t);
+  let mk=(rule.startMonth&&rule.startMonth>cur)?rule.startMonth:cur;
+  for(let i=0;i<24;i++){
+    if(rule.endMonth&&mk>rule.endMonth)return "已結束";
+    const date=recurringDateFor(rule,mk);
+    const done=Array.isArray(rule.generated)&&rule.generated.includes(mk);
+    if(date>=t&&!done)return date;
+    if(date>t)return date;
+    mk=shiftMonth(mk,1);
+  }
+  return "—";
+}
+function goRecurring(){view.tab="settings";render();
+  setTimeout(()=>{const el=document.getElementById("recurringCard");
+    if(el)el.scrollIntoView({behavior:"smooth",block:"start"});},50);}
+function recurringHtml(){
+  const L=ledger();
+  const rows=L.recurring.length?L.recurring.map(r=>`
+    <div class="recRow">
+      <div class="top"><span class="nm">${r.type==="income"?"🟢":"🔴"} ${esc(r.category)}${r.note?"・"+esc(r.note):""}</span>
+        <span class="amt" style="color:${r.type==="income"?"var(--blue)":"var(--coral)"}">${r.type==="income"?"+":"−"}${fmt(r.amount)}</span></div>
+      <div class="meta2">每月 ${r.day} 日${r.tag?"・"+esc(r.tag):""}・${esc(r.startMonth||"")} 起${r.endMonth?" 至 "+esc(r.endMonth):"（無期限）"}<br>
+        下次：${esc(recurringNext(r))}</div>
+      <div class="acts">
+        <button onclick="editRecurring('${r.id}')">修改</button>
+        <button onclick="toggleRecurringPause('${r.id}')">${r.paused?"恢復":"暫停"}</button>
+        <button class="del" onclick="deleteRecurring('${r.id}')">刪除</button>
+      </div>
+    </div>`).join("")
+    :'<div class="empty">還沒有週期付款<br>例如房租、訂閱、薪水，每個月自動計入</div>';
+  return `<div class="card" id="recurringCard"><h2>🔁 週期付款</h2>
+    ${rows}
+    <button class="btn wide" onclick="editRecurring(null)">＋ 新增週期付款</button>
+    <p class="small">每個月到指定日期自動計入一筆（打開 app 時補上到期的）。刪除規則不會刪除已經計入的紀錄。</p>
+  </div>`;
+}
+function editRecurring(id){
+  const L=ledger();
+  const r=id?L.recurring.find(x=>x.id===id):null;
+  const type=r?r.type:"expense";
+  const catOpts=L.categories[type].map(c=>`<option ${r&&c===r.category?"selected":""}>${esc(c)}</option>`).join("");
+  openModal(`<h2>${r?"修改":"新增"}週期付款</h2>
+    <div class="field"><label>類型</label>
+      <select id="r_type" onchange="document.getElementById('r_cat').innerHTML=catOptions(this.value)">
+        <option value="expense" ${type==="expense"?"selected":""}>支出</option>
+        <option value="income" ${type==="income"?"selected":""}>收入</option></select></div>
+    <div class="field"><label>分類</label><select id="r_cat">${catOpts}</select></div>
+    <div class="field"><label>金額</label>
+      <input type="number" id="r_amt" inputmode="decimal" min="0" step="any" value="${r?r.amount:""}" placeholder="例如 15000"></div>
+    <div class="field"><label>每月幾日計入（1–31，月底自動調整）</label>
+      <input type="number" id="r_day" inputmode="numeric" min="1" max="31" value="${r?r.day:1}"></div>
+    <div class="field"><label>開始月份</label>
+      <input type="month" id="r_start" value="${r?esc(r.startMonth||monthOf(today())):monthOf(today())}"></div>
+    <div class="field"><label>結束月份（留空＝無期限）</label>
+      <input type="month" id="r_end" value="${r?esc(r.endMonth||""):""}"></div>
+    <div class="field"><label>付款方式（標籤）</label>
+      <select id="r_tag"><option value="">（無）</option>${L.tags.map(t=>
+        `<option ${r&&t===r.tag?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
+    <div class="field"><label>備註</label>
+      <input type="text" id="r_note" value="${r?esc(r.note||""):""}" placeholder="例如 Netflix、房租"></div>
+    <div class="btnRow">
+      <button class="btn ghost" onclick="closeModal()">取消</button>
+      <button class="btn" onclick="saveRecurring(${r?`'${r.id}'`:"null"})">儲存</button>
+    </div>`);
+}
+function saveRecurring(id){
+  const L=ledger();
+  const amt=parseFloat(document.getElementById("r_amt").value);
+  if(!amt||amt<=0){toast("金額要大於 0");return;}
+  let day=parseInt(document.getElementById("r_day").value,10);
+  if(!day||day<1)day=1;if(day>31)day=31;
+  const start=document.getElementById("r_start").value||monthOf(today());
+  const end=document.getElementById("r_end").value||"";
+  if(end&&end<start){toast("結束月份不能早於開始月份");return;}
+  const data={type:document.getElementById("r_type").value,
+    category:document.getElementById("r_cat").value,
+    amount:Math.round(amt*100)/100,day:day,startMonth:start,endMonth:end,
+    tag:document.getElementById("r_tag").value,
+    note:document.getElementById("r_note").value.trim()};
+  if(id){
+    const r=L.recurring.find(x=>x.id===id);if(!r)return;
+    Object.assign(r,data);
+  }else{
+    L.recurring.push(Object.assign({id:uid(),generated:[],paused:false},data));
+  }
+  const gen=generateRecurring(L,today());
+  closeModal();persist();render();
+  toast(gen?"已儲存，自動計入 "+gen+" 筆 ✓":"週期付款已儲存 ✓");
+}
+function toggleRecurringPause(id){
+  const L=ledger(),r=L.recurring.find(x=>x.id===id);if(!r)return;
+  if(r.paused){
+    r.paused=false;
+    // 暫停期間錯過的月份不補計：標記到上個月為止
+    if(!Array.isArray(r.generated))r.generated=[];
+    const prev=shiftMonth(monthOf(today()),-1);
+    for(let mk=r.startMonth||prev;mk<=prev;mk=shiftMonth(mk,1))
+      if(!r.generated.includes(mk))r.generated.push(mk);
+    const gen=generateRecurring(L,today());
+    persist();render();toast(gen?"已恢復，計入 "+gen+" 筆 ✓":"已恢復 ✓");
+  }else{
+    r.paused=true;persist();render();toast("已暫停");
+  }
+}
+function deleteRecurring(id){
+  const L=ledger(),r=L.recurring.find(x=>x.id===id);if(!r)return;
+  if(!confirm("刪除這個週期付款？已經計入的紀錄不會被刪除。"))return;
+  L.recurring=L.recurring.filter(x=>x.id!==id);
+  persist();render();toast("已刪除");
+}
+
 /* ---------- 設定 ---------- */
 function settingsHtml(){
   const L=ledger();
@@ -844,6 +1043,7 @@ function settingsHtml(){
     <p class="small">改完其他裝置會被登出，這台不用重新登入。</p>
   </div>
   ${isAdmin?adminHtml():""}
+  ${recurringHtml()}
   <div class="card"><h2>支出分類</h2>${chipList(L.categories.expense,"expense")}
     <div class="addRow"><input id="newExp" placeholder="新增支出分類"><button class="btn" onclick="addItem('expense','newExp')">＋ 加入</button></div></div>
   <div class="card"><h2>收入分類</h2>${chipList(L.categories.income,"income")}
