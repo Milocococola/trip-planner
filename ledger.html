@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>小票盒記帳</title>
+<title>記帳工具</title>
 <meta name="theme-color" content="#0b6e5d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="小票盒記帳">
+<meta name="apple-mobile-web-app-title" content="記帳工具">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -25,7 +25,7 @@ main{max-width:760px;margin:0 auto;padding:12px}
 .toggle button.on-exp{background:var(--coral);color:#fff}
 .toggle button.on-inc{background:var(--blue);color:#fff}
 .record{display:flex;gap:6px}
-.catwheel{flex:0 0 22%;height:386px;overflow-y:auto;scroll-snap-type:y proximity;border:1px solid var(--border);border-radius:12px;background:#fffdf8;padding:6px}
+.catwheel{flex:0 0 24%;height:428px;overflow-y:auto;scroll-snap-type:y proximity;border:1px solid var(--border);border-radius:12px;background:#fffdf8;padding:6px}
 .catwheel button{display:block;width:100%;border:0;background:transparent;padding:13px 2px;font-size:15px;font-weight:700;border-radius:10px;cursor:pointer;scroll-snap-align:center;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .catwheel button.sel{background:var(--teal);color:#fff}
 .catwheel button.addCat{border:1.5px dashed var(--teal);color:var(--teal);margin-top:6px;background:var(--teal2)}
@@ -40,11 +40,12 @@ main{max-width:760px;margin:0 auto;padding:12px}
 #saveBtn{flex:0 0 56px;height:60px;border:0;border-radius:14px;background:var(--teal);color:#fff;font-size:30px;font-weight:900;cursor:pointer}
 #saveBtn:active{transform:scale(.96)}
 .midRow{display:flex;gap:6px}
-.keypad{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr 1fr .72fr;gap:6px;align-content:start}
-.keypad button{border:1px solid var(--border);background:#fff;border-radius:12px;min-height:58px;padding:10px 0;font-size:26px;font-weight:800;cursor:pointer;color:var(--ink)}
+.keypad{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr 1fr .8fr;gap:8px;align-content:start}
+.keypad button{border:1px solid var(--border);background:#fff;border-radius:14px;min-height:64px;padding:12px 0;font-size:28px;font-weight:800;cursor:pointer;color:var(--ink)}
 .keypad button:active{background:var(--teal2)}
 .keypad button.op{background:var(--teal2);color:var(--teal)}
 .keypad button.eq{background:var(--teal);color:#fff}
+.keypad button.wide{grid-column:span 2}
 #amountDisp .expr{display:block;font-size:15px;color:var(--muted);font-weight:800;min-height:18px}
 .entry .acts{flex:0 0 auto;display:flex;gap:5px}
 .entry .acts button{border:1px solid var(--border);background:#fff;border-radius:9px;padding:7px 9px;font-size:13.5px;font-weight:900;cursor:pointer;color:var(--teal);white-space:nowrap}
@@ -53,13 +54,13 @@ main{max-width:760px;margin:0 auto;padding:12px}
 .fileHidden{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 .photoRow label{flex:1;border-radius:14px;padding:15px 6px;font-size:17px;font-weight:900;cursor:pointer;white-space:nowrap;text-align:center}
 .toast button{margin-left:10px;border:0;background:var(--mango);color:#4a2f00;border-radius:999px;padding:4px 13px;font-weight:900;cursor:pointer}
-.dateCol{flex:0 0 58px;display:flex;flex-direction:column;gap:6px}
-#dateDisp{text-align:center;font-weight:900;font-size:12.5px;line-height:1.35;color:var(--teal);white-space:nowrap;padding:2px 0}
-.dateCol select{width:100%;padding:8px 1px;border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:700;background:#fff;color:var(--ink);text-align:center}
-.dayWheel{height:188px;overflow-y:auto;scroll-snap-type:y mandatory;border:1px solid var(--border);border-radius:12px;background:#fffdf8;padding:77px 0;scrollbar-width:none;position:relative}
+".dateBar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:10px}
+#dateDisp{flex:0 0 auto;font-weight:900;font-size:14.5px;color:var(--teal);white-space:nowrap}
+.dateBar select{flex:0 0 auto;padding:10px 4px;border:1px solid var(--border);border-radius:10px;font-size:15px;font-weight:800;background:#fff;color:var(--ink);text-align:center}
+.dayWheel{flex:1 1 100%;min-width:0;display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;border:1px solid var(--border);border-radius:12px;background:#fffdf8;padding:5px calc(50% - 23px);scrollbar-width:none}
 .dayWheel::-webkit-scrollbar{display:none}
-.dayWheel button{display:block;width:100%;height:34px;border:0;background:transparent;font-size:16px;font-weight:700;color:var(--muted);cursor:pointer;scroll-snap-align:center;border-radius:9px;padding:0}
-.dayWheel button.sel{background:var(--teal);color:#fff;font-size:19px;font-weight:900}
+.dayWheel button{flex:0 0 46px;height:40px;border:0;background:transparent;font-size:16px;font-weight:700;color:var(--muted);cursor:pointer;scroll-snap-align:center;border-radius:9px;padding:0;white-space:nowrap}
+.dayWheel button.sel{background:var(--teal);color:#fff;font-size:18px;font-weight:900}
 .meta{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .meta input,.meta select{flex:1;min-width:110px;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:15px;background:#fff;color:var(--ink)}
 .photoRow{display:flex;gap:8px;margin-bottom:12px}
@@ -150,7 +151,7 @@ nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
 </head>
 <body>
 <header>
-  <h1>🧾 小票盒記帳</h1>
+  <h1>🧾 記帳工具</h1>
   <div id="syncStatus">載入中…</div>
 </header>
 <main id="app"></main>
@@ -163,7 +164,7 @@ nav.tabs .ic{display:block;font-size:21px;line-height:1.15}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v4 2026-12-15";
+const VERSION="v5 2026-12-15";
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
 const DEF_TAGS=["現金","信用卡","悠遊卡","Line Pay","銀行轉帳"];
@@ -298,7 +299,7 @@ function loginHtml(){
   </div></div>`;
 }
 
-/* ---------- 記帳主畫面（小票盒式） ---------- */
+/* ---------- 記帳主畫面（） ---------- */
 function cats(){return ledger().categories[view.type];}
 function renderTabs(){
   const tabs=[["record","✏️","記帳"],["ledger","📒","帳本"],["report","📊","報表"],["settings","⚙️","設定"]];
@@ -339,6 +340,7 @@ function recordHtml(){
     <label id="albumBtn" for="albumInput">🖼 從相簿選</label>
   </div>
   <div class="card">
+    ${dateBarHtml()}
     <div class="toggle">
       <button class="${view.type==="expense"?"on-exp":""}" onclick="setType('expense')">支出</button>
       <button class="${view.type==="income"?"on-inc":""}" onclick="setType('income')">收入</button>
@@ -361,9 +363,8 @@ function recordHtml(){
         <div class="midRow">
           <div class="keypad">
             ${["7","8","9","÷","4","5","6","×","1","2","3","−","C","0",".","⌫","+","="].map(k=>
-              `<button class="${"÷×−+".includes(k)?"op":k==="="?"eq":""}" onclick="key('${k}')">${k}</button>`).join("")}
+              `<button class="${"÷×−+".includes(k)?"op":k==="="?"eq":""}${k==="+"||k==="="?" wide":""}" onclick="key('${k}')">${k}</button>`).join("")}
           </div>
-          ${dateColHtml()}
         </div>
       </div>
     </div>
@@ -404,7 +405,7 @@ function confirmAddCat(){
   view.cat=name;view.addingCat=false;
   persist();render();toast("已加入分類「"+name+"」✓");
 }
-/* 日期（右邊，小票盒式）：年/月用選單，日期上下滑動選 */
+/* 日期（支出/收入上方橫條）：年/月用選單，日期左右滑動選 */
 function daysInMonth(y,m){return new Date(y,m,0).getDate();}
 function dateParts(){const[y,m,d]=view.date.split("-").map(Number);return{y,m,d};}
 function setViewDate(y,m,d){
@@ -413,23 +414,23 @@ function setViewDate(y,m,d){
 }
 function dateDispText(){
   const{y,m,d}=dateParts();
-  return y+"/"+m+"/"+d+"<br>週"+"日一二三四五六"[new Date(y,m-1,d).getDay()];
+  return y+"/"+m+"/"+d+" 週"+"日一二三四五六"[new Date(y,m-1,d).getDay()];
 }
-function dateColHtml(){
+function dateBarHtml(){
   const{y,m,d}=dateParts();
   const thisYear=new Date().getFullYear();
   const years=[];for(let yy=thisYear-10;yy<=thisYear+2;yy++)years.push(yy);
   if(!years.includes(y))years.push(y);
   years.sort((a,b)=>a-b);
   const days=[];for(let dd=1;dd<=daysInMonth(y,m);dd++)days.push(dd);
-  return `<div class="dateCol">
+  return `<div class="dateBar">
     <div id="dateDisp">${dateDispText()}</div>
     <select id="d_year" aria-label="年" onchange="onYearMonth()">${years.map(yy=>
       `<option value="${yy}" ${yy===y?"selected":""}>${yy} 年</option>`).join("")}</select>
     <select id="d_month" aria-label="月" onchange="onYearMonth()">${[1,2,3,4,5,6,7,8,9,10,11,12].map(mm=>
       `<option value="${mm}" ${mm===m?"selected":""}>${mm} 月</option>`).join("")}</select>
     <div class="dayWheel" id="dayWheel">${days.map(dd=>
-      `<button class="${dd===d?"sel":""}" data-day="${dd}" onclick="pickDay(${dd})">${dd} 日</button>`).join("")}</div>
+      `<button class="${dd===d?"sel":""}" data-day="${dd}" onclick="pickDay(${dd})">${dd}</button>`).join("")}</div>
   </div>`;
 }
 function onYearMonth(){
@@ -438,18 +439,18 @@ function onYearMonth(){
   setViewDate(y,m,dateParts().d); /* 天數不足自動夾到月底 */
   render();
 }
-const DAY_H=34;let dayWheelInit=false,dayScrollTimer=null;
+const DAY_W=50; /* 46px 按鈕 + 4px 間距 */let dayWheelInit=false,dayScrollTimer=null;
 function initDayWheel(){
   const w=document.getElementById("dayWheel");if(!w)return;
   dayWheelInit=true;
-  w.scrollTop=(dateParts().d-1)*DAY_H;
+  w.scrollLeft=(dateParts().d-1)*DAY_W;
   requestAnimationFrame(()=>{dayWheelInit=false;});
   w.onscroll=()=>{
     if(dayWheelInit)return;
     clearTimeout(dayScrollTimer);
     dayScrollTimer=setTimeout(()=>{
       const{y,m}=dateParts();
-      const d=Math.min(daysInMonth(y,m),Math.max(1,Math.round(w.scrollTop/DAY_H)+1));
+      const d=Math.min(daysInMonth(y,m),Math.max(1,Math.round(w.scrollLeft/DAY_W)+1));
       if(d!==dateParts().d){
         setViewDate(y,m,d);
         w.querySelectorAll("button").forEach(b=>b.classList.toggle("sel",+b.dataset.day===d));
@@ -461,7 +462,7 @@ function initDayWheel(){
 }
 function pickDay(d){
   const w=document.getElementById("dayWheel");
-  if(w)w.scrollTo({top:(d-1)*DAY_H,behavior:"smooth"});
+  if(w)w.scrollTo({left:(d-1)*DAY_W,behavior:"smooth"});
 }
 /* 金額運算：支援 + − × ÷，先乘除後加減；按 = 或 ✓ 時計算 */
 function evalAmount(expr){
@@ -866,7 +867,7 @@ function exportCsv(){
   const csv="\ufeff"+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(",")).join("\n");
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
-  a.download="小票盒記帳.csv";a.click();URL.revokeObjectURL(a.href);
+  a.download="記帳工具.csv";a.click();URL.revokeObjectURL(a.href);
 }
 
 /* ---------- 拍照辨識 ---------- */
