@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>記帳工具</title>
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,6 +15,10 @@
 <style>
 :root{--bg:#fff9f0;--card:#fff;--ink:#2b2118;--muted:#8a7a68;--teal:#0b6e5d;--teal2:#e6f3ef;--mango:#f5a623;--coral:#e85447;--blue:#2e86ab;--pink:#fdecea;--border:#ead9c2;--radius:16px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body,button,input,select,textarea,a,label{touch-action:manipulation}
+.catwheel,.dayWheelV,.topEntries,.modal{touch-action:pan-y}
+.dayWheel{touch-action:pan-x}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;padding-bottom:84px}
 header{position:sticky;top:0;z-index:20;background:var(--teal);color:#fff;padding:14px 16px 10px}
 header h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.5px}
@@ -332,7 +336,23 @@ body.recordMode nav.tabs .ic{font-size:18px;line-height:1.1}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v19 2026-12-16";
+const VERSION="v20 2026-12-16";
+/* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
+   再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
+   它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
+(function preventDoubleTapZoom(){
+  let lastTouchEnd=0;
+  document.addEventListener("touchend",function(e){
+    const t=e.target;
+    if(t&&t.closest&&t.closest("input,select,textarea,button,a,label,.catwheel,.dayWheel,.dayWheelV,.topEntries,.modal")){
+      lastTouchEnd=0;return;
+    }
+    const now=Date.now();
+    if(now-lastTouchEnd<=300)e.preventDefault();
+    lastTouchEnd=now;
+  },{passive:false});
+  document.addEventListener("gesturestart",function(e){e.preventDefault();},{passive:false});
+})();
 /* 主畫面 app 可能停在舊版快取：開啟時（有網路才）抓最新版比對版本戳，
    有新版就自動換到 ?v=<新版>；sessionStorage 記住已嘗試的版本，避免無限重載。 */
 (function checkForUpdate(){
