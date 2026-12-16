@@ -135,6 +135,24 @@ textarea{min-height:68px}
 .settle{font-size:15px;line-height:1.9}
 .pos{color:var(--teal);font-weight:900}.neg{color:var(--coral);font-weight:900}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.range-field{width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:16px;font-weight:900;text-align:left}
+.range-field .hint{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+.cal{border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px;background:color-mix(in srgb,var(--soft) 35%,var(--card))}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.cal-head b{font-size:16px;font-weight:900}
+.cal-head button{min-width:44px;min-height:44px;font-size:18px;background:var(--card);border-color:var(--line)}
+.cal-week,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr)}
+.cal-week span{text-align:center;font-size:12px;color:var(--muted);font-weight:900;padding:4px 0}
+.cal-day{min-height:46px;border-radius:0;background:transparent;border:0;padding:0;font-size:15px;font-weight:700;color:var(--ink);position:relative}
+.cal-day.other{color:var(--muted);opacity:.45}
+.cal-day.inrange{background:color-mix(in srgb,var(--teal) 18%,var(--card))}
+.cal-day.endpoint{background:var(--teal);color:#fff;font-weight:900}
+.cal-day.start{border-radius:999px 0 0 999px}
+.cal-day.end{border-radius:0 999px 999px 0}
+.cal-day.start.end{border-radius:999px}
+.cal-day.today{box-shadow:inset 0 0 0 2px var(--mango)}
+.cal-sum{font-size:14px;font-weight:900;margin-top:8px;text-align:center}
+.cal .actions{margin-top:10px}
 .member-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .member-card{margin:0;padding:14px 16px}
 .member-card .name{font-weight:900;font-size:16px}
@@ -2269,19 +2287,76 @@ function closeModal(){$("#modalBg").classList.remove("open");}
 $("#modalBg").addEventListener("click",e=>{if(e.target.id==="modalBg")closeModal();});
 const val=id=>document.getElementById(id).value.trim();
 
+/* 旅程日期區間選擇：同一個月曆點開始→點結束 */
+let tripRange={start:"",end:"",month:"",open:true};
+const isoOf=(y,m,d)=>y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+const fmtRangeDay=iso=>{const a=iso.split("-");return a[0]+"/"+Number(a[1])+"/"+Number(a[2]);};
+function rangeText(){
+  if(tripRange.start&&tripRange.end){
+    const days=Math.round((new Date(tripRange.end+"T00:00")-new Date(tripRange.start+"T00:00"))/864e5)+1;
+    return fmtRangeDay(tripRange.start)+" ～ "+fmtRangeDay(tripRange.end)+"（"+days+" 天）";
+  }
+  if(tripRange.start)return fmtRangeDay(tripRange.start)+" ～ 請選結束日期";
+  return "請選開始日期";
+}
+function pickRangeDay(iso){
+  if(!tripRange.start||tripRange.end){tripRange.start=iso;tripRange.end="";}
+  else if(iso>=tripRange.start){tripRange.end=iso;}
+  else{tripRange.start=iso;tripRange.end="";}
+  renderTripCal();
+}
+function tripCalNav(dir){
+  const a=tripRange.month.split("-").map(Number);
+  const d=new Date(a[0],a[1]-1+dir,1);
+  tripRange.month=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+  renderTripCal();
+}
+function renderTripCal(){
+  const box=document.getElementById("tripCal");if(!box)return;
+  document.getElementById("f_start").value=tripRange.start;
+  document.getElementById("f_end").value=tripRange.end;
+  document.getElementById("rangeText").textContent=rangeText();
+  if(!tripRange.open){box.innerHTML="";box.style.display="none";return;}
+  box.style.display="";
+  const a=tripRange.month.split("-").map(Number),y=a[0],m=a[1]-1;
+  const first=new Date(y,m,1),startDow=first.getDay();
+  const today=new Date(),todayIso=isoOf(today.getFullYear(),today.getMonth(),today.getDate());
+  let cells="";
+  for(let i=0;i<42;i++){
+    const d=new Date(y,m,1-startDow+i),iso=isoOf(d.getFullYear(),d.getMonth(),d.getDate());
+    const inRange=tripRange.start&&tripRange.end&&iso>tripRange.start&&iso<tripRange.end;
+    const isStart=iso===tripRange.start,isEnd=iso===tripRange.end;
+    const cls=["cal-day",d.getMonth()!==m?"other":"",inRange?"inrange":"",
+      (isStart||isEnd)?"endpoint":"",isStart?"start":"",isEnd?"end":"",
+      iso===todayIso?"today":""].join(" ");
+    cells+=`<button type="button" class="${cls}" onclick="pickRangeDay('${iso}')">${d.getDate()}</button>`;
+  }
+  box.innerHTML=`<div class="cal-head"><button type="button" onclick="tripCalNav(-1)" aria-label="上個月">‹</button>
+   <b>${y} 年 ${m+1} 月</b>
+   <button type="button" onclick="tripCalNav(1)" aria-label="下個月">›</button></div>
+   <div class="cal-week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+   <div class="cal-grid">${cells}</div>
+   <div class="cal-sum">${tripRange.end?rangeText():(tripRange.start?"已選開始 "+fmtRangeDay(tripRange.start)+"，再點結束日期":"先點開始日期，再點結束日期")}</div>
+   <div class="actions"><button type="button" class="primary" ${tripRange.end?"":"disabled"} onclick="tripRange.open=false;renderTripCal()">完成</button></div>`;
+}
 function editTrip(id){
   const t=id?state.trips.find(x=>x.id===id):{name:"",dest:"",start:new Date().toISOString().slice(0,10),end:new Date().toISOString().slice(0,10)};
+  tripRange={start:t.start,end:t.end,month:t.start.slice(0,7),open:true};
   openModal(`<h2>${id?"編輯":"新增"}旅程</h2>
    <label>旅程名稱</label><input id="f_name" value="${esc(t.name)}" placeholder="例：東京五日遊">
    <label>目的地（填城市或國家名會自動推薦景點與特有紀念品，如：曼谷/東京/大阪/首爾/香港/新加坡/加拿大）</label><input id="f_dest" value="${esc(t.dest)}">
-   <div class="grid2"><div><label>開始日期</label><input id="f_start" type="date" value="${t.start}"></div>
-   <div><label>結束日期</label><input id="f_end" type="date" value="${t.end}"></div></div>
+   <label>旅程日期</label>
+   <button type="button" class="range-field" onclick="tripRange.open=!tripRange.open;renderTripCal()"><span id="rangeText"></span><span class="hint">📅 選日期</span></button>
+   <input id="f_start" type="hidden"><input id="f_end" type="hidden">
+   <div class="cal" id="tripCal"></div>
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveTrip('${id||""}')">儲存</button></div>`);
+  renderTripCal();
 }
 function saveTrip(id){
   const name=val("f_name"),dest=val("f_dest"),start=val("f_start"),end=val("f_end");
-  if(!name||!start||!end||end<start){alert("請填名稱與正確日期");return;}
+  if(!name){alert("請填旅程名稱");return;}
+  if(!start||!end||end<start){alert("請在月曆選好開始與結束日期");tripRange.open=true;renderTripCal();return;}
   if(id){Object.assign(state.trips.find(x=>x.id===id),{name,dest,start,end});}
   else state.trips.push({id:uid(),name,dest,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],packing:defaultPacking({dest,name}),aiChat:[],warn:""});
   closeModal();save();render();
