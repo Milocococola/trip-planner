@@ -1,5 +1,5 @@
 /* 旅程規劃 service worker：HTML 網路優先（不拿舊版），靜態檔快取優先，離線可開啟看本機資料 */
-var CACHE = 'trip-planner-v2';
+var CACHE = 'trip-planner-v3';
 var ASSETS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'ledger.html', 'ledger-manifest.json', 'icon-ledger-192.png', 'icon-ledger-512.png'];
 

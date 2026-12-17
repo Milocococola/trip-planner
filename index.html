@@ -223,7 +223,7 @@ textarea{min-height:68px}
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const LS_DATA="tripPlannerDataV1", LS_URL="tripPlannerSyncUrl", LS_KEY="tripPlannerAccessKey", LS_IDENTITY="tripPlannerIdentity";
+const LS_DATA="tripPlannerDataV1", LS_URL="tripPlannerSyncUrl", LS_KEY="tripPlannerAccessKey", LS_IDENTITY="tripPlannerIdentity", LS_DIRTY="tripPlannerDirty";
 
 /* ---------- 景點推薦資料 ---------- */
 const SPOTS={
@@ -662,36 +662,64 @@ let saveTimer=null;
 
 function setSync(mode,text){const b=$("#syncBadge");b.className="sync "+mode;b.textContent=text;}
 function saveLocal(){localStorage.setItem(LS_DATA,JSON.stringify(state));}
+/* 離線支援：本機有未同步修改時記 dirty 時間戳，同步成功才清除。
+   開啟時若 dirty，先推本機（本機贏），不拉雲端覆蓋離線修改。 */
+const OFFLINE_MSG="離線中，資料存在本機，有網路會自動同步";
+function markDirty(){try{localStorage.setItem(LS_DIRTY,String(Date.now()));}catch(e){}}
+function dirtyTs(){try{return localStorage.getItem(LS_DIRTY)||"";}catch(e){return "";}}
+function isDirty(){return !!dirtyTs();}
+let pushing=false;
+async function pushRemote(){
+  if(!syncUrl){setSync("local","離線本機");return false;}
+  if(!accessKey){setSync("busy","需要家人分享連結");return false;}
+  if(pushing)return false;
+  if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return false;}
+  pushing=true;
+  const tsAtStart=dirtyTs();
+  setSync("busy","同步中…");
+  try{
+    const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:accessKey,data:state})});
+    if(!r.ok)throw new Error(r.status);
+    const res=await r.json();
+    if(!res||res.ok!==true)throw new Error(res&&res.error||"sync");
+    if(dirtyTs()===tsAtStart){try{localStorage.removeItem(LS_DIRTY);}catch(e){}setSync("","已同步 ✓");}
+    else{save();} // 推送期間又有新修改，繼續同步最新版
+    return true;
+  }catch(e){
+    setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":(!navigator.onLine?OFFLINE_MSG:"同步失敗，資料已存本機，有網路會自動同步"));
+    return false;
+  }finally{pushing=false;}
+}
 function save(){
-  saveLocal();
+  saveLocal();markDirty();
   if(!syncUrl){setSync("local","離線本機");return;}
   if(!accessKey){setSync("busy","需要家人分享連結");return;}
+  if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return;}
   setSync("busy","同步中…");
   clearTimeout(saveTimer);
-  saveTimer=setTimeout(async()=>{
-    try{
-      const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:accessKey,data:state})});
-      if(!r.ok)throw new Error(r.status);
-      const res=await r.json();
-      if(!res||res.ok!==true)throw new Error(res&&res.error||"sync");
-      setSync("","已同步 ✓");
-    }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":"同步失敗，稍後重試");}
-  },800);
+  saveTimer=setTimeout(()=>{pushRemote();},800);
 }
 async function loadRemote(){
   if(!syncUrl){setSync("local","離線本機");return;}
   if(!accessKey){setSync("busy","需要家人分享連結");return;}
+  if(isDirty()){await pushRemote();return;} // 有離線修改：本機先推上去，不拉雲端覆蓋
+  if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return;}
   setSync("busy","同步中…");
   try{
     const r=await fetch(syncUrl+(syncUrl.includes("?")?"&":"?")+"k="+encodeURIComponent(accessKey));
     if(!r.ok)throw new Error(r.status);
     const data=await r.json();
     if(data&&data.ok===false)throw new Error(data.error||"sync");
-    if(data&&Array.isArray(data.trips)&&data.trips.length){state=data;const changed=ensureData();saveLocal();render();if(changed)save();}
-    else{save();} // 遠端空的，把本機資料推上去
+    if(isDirty()){await pushRemote();return;} // 拉取期間使用者改了資料，改推本機
+    if(data&&Array.isArray(data.trips)&&data.trips.length){state=data;const changed=ensureData();saveLocal();render();if(changed){save();return;}}
+    else{save();return;} // 遠端空的，把本機資料推上去
     setSync("","已同步 ✓");
-  }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":"連不上同步，使用本機資料");}
+  }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":(!navigator.onLine?OFFLINE_MSG:"連不上同步，使用本機資料"));}
 }
+function retrySync(){if(isDirty()&&!pushing)pushRemote();}
+window.addEventListener("online",retrySync);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")retrySync();});
+setInterval(retrySync,60000);
 function init(){
   try{state=JSON.parse(localStorage.getItem(LS_DATA));}catch(e){state=null;}
   if(!state||!Array.isArray(state.trips)){state=seedData();}
@@ -2574,7 +2602,7 @@ function exportData(){
 }
 function resetData(){
   if(!confirm("清除這台裝置的資料並回到曼谷範例？（Sheet 上的資料不受影響）"))return;
-  localStorage.removeItem(LS_DATA);state=seedData();saveLocal();view={tripId:null,tab:"items",day:null};closeModal();render();
+  localStorage.removeItem(LS_DATA);localStorage.removeItem(LS_DIRTY);state=seedData();saveLocal();view={tripId:null,tab:"items",day:null};closeModal();render();
 }
 /* ---------- PWA：加入主畫面＋離線快取 ---------- */
 window.deferredInstallPrompt=null;

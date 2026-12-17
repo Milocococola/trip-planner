@@ -344,7 +344,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v29 2026-12-16";
+const VERSION="v30 2026-12-17";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -443,25 +443,82 @@ function loadLocal(){
   return null;
 }
 function saveLocal(){if(auth)try{localStorage.setItem(cacheKey(),JSON.stringify(ledger()));}catch(e){}}
-let saveTimer=null;
+/* 離線支援：本機有未同步修改時記 dirty（時間戳＋當時是否有本機快取），同步成功才清除。
+   開啟時若 dirty，先推本機（本機贏），不拉雲端覆蓋離線修改；
+   從沒讀過雲端又沒本機快取時不直接推（避免空帳本覆蓋雲端），改拉雲端合併。 */
+const OFFLINE_MSG="離線中，資料存在本機，有網路會自動同步";
+let localCacheExisted=false;
+function dirtyKey(){return "ledgerDirty_"+(auth?auth.username:"");}
+function dirtyInfo(){if(!auth)return null;try{const d=JSON.parse(localStorage.getItem(dirtyKey()));return d&&d.ts?d:null;}catch(e){return null;}}
+function isDirty(){return !!dirtyInfo();}
+function markDirty(){
+  if(!auth)return;
+  const prev=dirtyInfo();
+  const hadCache=!!(prev&&prev.hadCache)||loadedRemote||localCacheExisted;
+  try{localStorage.setItem(dirtyKey(),JSON.stringify({ts:Date.now(),hadCache}));}catch(e){}
+}
+function canPush(){const d=dirtyInfo();return loadedRemote||localCacheExisted||!!(d&&d.hadCache);}
+let saveTimer=null,pushing=false;
+async function pushLedger(){
+  if(!auth||pushing)return false;
+  if(!canPush()){setSync("⚠️ 尚未連上雲端，暫存本機");return false;}
+  if(!navigator.onLine){setSync(OFFLINE_MSG);return false;}
+  pushing=true;
+  const tsAtStart=(dirtyInfo()||{}).ts;
+  setSync("同步中…");
+  try{
+    const res=await api(authPayload({action:"ledgerSave",ledger:ledgerData}));
+    if(res&&res.ok){
+      loadedRemote=true;
+      if((dirtyInfo()||{}).ts===tsAtStart){try{localStorage.removeItem(dirtyKey());}catch(e){}
+        setSync("已同步 ✓ "+auth.username+"・"+new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"}));}
+      else persist(); // 推送期間又有新修改，繼續同步最新版
+      return true;
+    }
+    if(res&&res.error==="unauthorized"){forceLogout("登入已失效，請重新登入");return false;}
+    setSync("⚠️ 同步失敗，資料已暫存本機，有網路會自動同步");
+    return false;
+  }catch(e){
+    setSync(navigator.onLine?"⚠️ 同步失敗（網路），資料已暫存本機，有網路會自動同步":OFFLINE_MSG);
+    return false;
+  }finally{pushing=false;}
+}
 function persist(){
   saveLocal();
   if(!auth)return;
-  if(!loadedRemote){setSync("⚠️ 尚未連上雲端，暫存本機");return;}
+  markDirty();
+  if(!navigator.onLine){setSync(OFFLINE_MSG);return;}
+  if(!canPush()){setSync("⚠️ 尚未連上雲端，暫存本機");return;}
   setSync("同步中…");
   clearTimeout(saveTimer);
-  saveTimer=setTimeout(async()=>{
-    try{
-      const res=await api(authPayload({action:"ledgerSave",ledger:ledgerData}));
-      if(res&&res.ok)setSync("已同步 ✓ "+auth.username+"・"+new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"}));
-      else if(res&&res.error==="unauthorized")forceLogout("登入已失效，請重新登入");
-      else setSync("⚠️ 同步失敗，資料已暫存本機");
-    }catch(e){setSync("⚠️ 同步失敗（網路），資料已暫存本機");}
-  },600);
+  saveTimer=setTimeout(()=>{pushLedger();},600);
 }
+function retrySync(){
+  if(!auth||pushing)return;
+  if(isDirty()){
+    if(canPush())pushLedger();
+    else if(navigator.onLine)init(); // 沒快取又沒讀過雲端：拉雲端合併本機離線修改
+  }else if(!loadedRemote&&navigator.onLine)init(); // 離線開啟、沒修改：回線後拉雲端
+}
+window.addEventListener("online",retrySync);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")retrySync();});
+setInterval(retrySync,60000);
 async function init(){
   if(!auth){setSync("請登入");render();return;}
-  ledgerData=loadLocal();ledger();render();
+  const cached=loadLocal();
+  localCacheExisted=!!cached;
+  ledgerData=cached;ledger();render();
+  if(isDirty()&&canPush()){
+    // 有離線修改：本機先推上去（本機贏），不拉雲端覆蓋
+    const gen=generateRecurring(ledger(),today());
+    if(gen){saveLocal();markDirty();toast("週期付款已自動計入 "+gen+" 筆 ✓");}
+    await pushLedger();
+    render();return;
+  }
+  if(!navigator.onLine){
+    if(generateRecurring(ledger(),today())){saveLocal();markDirty();}
+    setSync(OFFLINE_MSG);render();return;
+  }
   setSync("連線同步中…");
   try{
     const res=await api(authPayload({action:"ledgerGet"}));
@@ -471,16 +528,25 @@ async function init(){
     }
     const local=loadLocal();
     const localEntries=local&&Array.isArray(local.entries)?local.entries:[];
+    const wasDirty=isDirty(); // 沒快取時的離線修改：拉雲端後合併本機紀錄
     ledgerData=res.ledger;loadedRemote=true;ledger();
-    if(!ledgerData.entries.length&&localEntries.length){ledgerData=local;ledger();}
+    if(!ledgerData.entries.length&&localEntries.length){ledgerData=local;ledger();markDirty();}
+    else if(wasDirty&&localEntries.length){
+      const ids=new Set(ledgerData.entries.map(e=>e.id));
+      localEntries.forEach(e=>{if(!ids.has(e.id))ledgerData.entries.push(e);});
+      ["expense","income"].forEach(t=>{((local.categories||{})[t]||[]).forEach(c=>{
+        if(!ledgerData.categories[t].includes(c))ledgerData.categories[t].push(c);});});
+      markDirty();
+    }
     const gen=generateRecurring(ledger(),today());
-    if(gen){persist();toast("週期付款已自動計入 "+gen+" 筆 ✓");}
+    if(gen){toast("週期付款已自動計入 "+gen+" 筆 ✓");}
     saveLocal();
-    setSync("已同步 ✓ "+auth.username);
+    if(isDirty())await pushLedger();
+    else setSync("已同步 ✓ "+auth.username);
   }catch(e){
     loadedRemote=false;
-    if(generateRecurring(ledger(),today()))saveLocal();
-    setSync("⚠️ 連不上雲端，先用本機資料");
+    if(generateRecurring(ledger(),today())){saveLocal();markDirty();}
+    setSync(navigator.onLine?"⚠️ 連不上雲端，先用本機資料":OFFLINE_MSG);
   }
   render();
 }
@@ -1895,6 +1961,9 @@ function closeModal(){document.getElementById("modalRoot").innerHTML="";ocrState
 
 document.getElementById("camInput").addEventListener("change",e=>{handlePhoto(e.target.files[0]);e.target.value="";});
 document.getElementById("albumInput").addEventListener("change",e=>{handlePhoto(e.target.files[0]);e.target.value="";});
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{});});
+}
 init();
 </script>
 </body>
