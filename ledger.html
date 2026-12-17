@@ -187,6 +187,11 @@ nav.tabs{background:#111;border-top-color:#2c2c2e}nav.tabs button{color:#8e8e93}
 .catwheel button{color:#00b8a9;font-size:19px;font-weight:800;text-align:left;padding:16px 8px;border-radius:0}
 .catwheel button.sel{background:transparent;color:#fff;border-bottom:3px solid #00b8a9}
 .catwheel button.addCat{border:1.5px dashed #00b8a9;background:transparent;font-size:15px;text-align:center;border-radius:10px}
+.addCatRow{flex-wrap:wrap;gap:6px}
+.addCatRow input{flex:1 1 100%;background:#242426;border:1.5px solid #00b8a9;color:#ffffff;-webkit-text-fill-color:#ffffff;caret-color:#00b8a9;font-size:16px;font-weight:700;padding:12px 10px;border-radius:10px}
+.addCatRow input::placeholder{color:#8e8e93;-webkit-text-fill-color:#8e8e93}
+.catwheel .addCatRow button{flex:1 1 0;width:auto;padding:11px 0;font-size:15px;font-weight:900;text-align:center;border-radius:10px;background:#00b8a9;color:#00332e;border:0}
+.catwheel .addCatRow button.cancel{background:#242426;color:#ff6961;border:1px solid #48484a}
 .keyCard{flex:1;min-width:0;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:18px;padding:10px}
 .amountRow{margin-bottom:4px}
 #amountDisp{background:transparent;border:0;border-bottom:3px solid #00b8a9;border-radius:0;color:#fff;text-align:left;font-size:36px;min-height:64px}
@@ -344,7 +349,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v30 2026-12-17";
+const VERSION="v31 2026-12-17";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -724,8 +729,8 @@ function recordHtml(){
       ${view.addingCat?`<div class="addCatRow">
         <input id="newCatInput" type="text" placeholder="新分類" maxlength="12"
           onkeydown="if(event.key==='Enter')confirmAddCat();if(event.key==='Escape')cancelAddCat()">
-        <button title="確定" onclick="confirmAddCat()">✓</button>
-        <button class="cancel" title="取消" onclick="cancelAddCat()">✕</button>
+        <button title="確定" onclick="confirmAddCat()">✓ 確定</button>
+        <button class="cancel" title="取消" onclick="cancelAddCat()">✕ 取消</button>
       </div>`:`<button class="addCat" onclick="startAddCat()">＋ 新增分類</button>`}
     </div></div>
     <div class="keyCard">
