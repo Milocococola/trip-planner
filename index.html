@@ -718,7 +718,7 @@ async function loadRemote(quiet){
   }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":(!navigator.onLine?OFFLINE_MSG:"連不上同步，使用本機資料"));}
 }
 function retrySync(){if(isDirty()&&!pushing)pushRemote();}
-function periodicPull(){ // 每分鐘自動拉最新資料：編輯中/離線/有未同步修改時跳過
+function periodicPull(){ // 每5分鐘自動拉最新資料：編輯中/離線/有未同步修改時跳過
   if(document.visibilityState!=="visible"||!navigator.onLine||isDirty()||pushing)return;
   const mb=document.getElementById("modalBg");
   if(mb&&mb.classList.contains("open"))return;
@@ -727,7 +727,7 @@ function periodicPull(){ // 每分鐘自動拉最新資料：編輯中/離線/�
 window.addEventListener("online",retrySync);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")retrySync();});
 setInterval(retrySync,60000);
-setInterval(periodicPull,60000);
+setInterval(periodicPull,300000);
 function init(){
   try{state=JSON.parse(localStorage.getItem(LS_DATA));}catch(e){state=null;}
   if(!state||!Array.isArray(state.trips)){state=seedData();}
