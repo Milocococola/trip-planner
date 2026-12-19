@@ -767,9 +767,10 @@ const dayVisual=(t,date)=>{
     "2026-12-25":[IMG.watPaknam,"水門寺・吞武里海鮮"],
     "2026-12-26":[IMG.chatuchak,"恰圖恰・ICONSIAM・泰拳"],
     "2026-12-27":[IMG.guardian,"回程日"]};
-  if(/曼谷|泰國/.test(t.dest+t.name)&&bkk[date])return bkk[date];
-  const first=t.items.find(i=>i.date===date);
-  return [coverFor(t),first?first.title:t.dest];
+  const custom=t.dayTitles&&t.dayTitles[date];
+  if(/曼谷|泰國/.test(t.dest+t.name)&&bkk[date])return [bkk[date][0],custom||bkk[date][1]];
+  const first=t.items.filter(i=>i.date===date).slice().sort(byTime)[0];
+  return [coverFor(t),custom||(first?first.title:t.dest)];
 };
 
 /* ---------- 畫面 ---------- */
@@ -831,8 +832,8 @@ function itemsHtml(t){
     return `<button class="${d===view.day?"on":""}" onclick="view.day='${d}';render()">${dt.getMonth()+1}/${dt.getDate()}<span class="dow">週${"日一二三四五六"[dt.getDay()]}</span></button>`;};
   let h=`<div class="days">${days.map(dayBtn).join("")}</div>`;
   const vis=dayVisual(t,view.day);
-  h+=`<div class="day-banner"><img src="${vis[0]}" alt="" loading="lazy">
-    <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])}</div></div></div>`;
+  h+=`<div class="day-banner" onclick="editDayTitle()" title="點一下改這天的大標題"><img src="${vis[0]}" alt="" loading="lazy">
+    <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])} <span style="font-size:14px;opacity:.85">✎</span></div></div></div>`;
   h+=weatherHtml(t,view.day);
   h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程給家人</button></div>`;
   const list=t.items.filter(i=>i.date===view.day).slice().sort(byTime);
@@ -2318,6 +2319,22 @@ function fabAction(){
   else if(view.tab==="pack")addPack();
   else if(view.tab==="ai")return;
   else addExpense();
+}
+function editDayTitle(){
+  const t=trip();if(!t)return;
+  const cur=dayVisual(t,view.day)[1];
+  openModal(`<h2>✎ ${fmtDay(view.day)} 大標題</h2>
+  <div class="field"><label>標題</label><input id="f_dayTitle" value="${esc(cur)}" maxlength="30" placeholder="例如：大皇宮・唐人街"></div>
+  <div class="row-btns"><button class="ghost" onclick="closeModal()">取消</button><button class="primary" onclick="saveDayTitle()">儲存</button></div>
+  <p class="hint">清空儲存會回到預設標題；家人同步後也看得到。</p>`);
+  setTimeout(()=>{const el=document.getElementById("f_dayTitle");if(el){el.focus();el.select();}},50);
+}
+function saveDayTitle(){
+  const t=trip();if(!t)return;
+  const v=document.getElementById("f_dayTitle").value.trim();
+  if(!t.dayTitles)t.dayTitles={};
+  if(v)t.dayTitles[view.day]=v;else delete t.dayTitles[view.day];
+  closeModal();save();render();
 }
 function openModal(html){$("#modalBox").innerHTML=html;$("#modalBg").classList.add("open");}
 function closeModal(){$("#modalBg").classList.remove("open");}
