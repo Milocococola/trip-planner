@@ -677,7 +677,7 @@ async function pushRemote(){
   if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return false;}
   pushing=true;
   const tsAtStart=dirtyTs();
-  setSync("busy","同步中…");
+  if(!quiet)setSync("busy","同步中…");
   try{
     const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:accessKey,data:state})});
     if(!r.ok)throw new Error(r.status);
@@ -700,27 +700,34 @@ function save(){
   clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{pushRemote();},800);
 }
-async function loadRemote(){
+async function loadRemote(quiet){
   if(!syncUrl){setSync("local","離線本機");return;}
   if(!accessKey){setSync("busy","需要家人分享連結");return;}
   if(isDirty()){await pushRemote();return;} // 有離線修改：本機先推上去，不拉雲端覆蓋
   if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return;}
-  setSync("busy","同步中…");
+  if(!quiet)setSync("busy","同步中…");
   try{
     const r=await fetch(syncUrl+(syncUrl.includes("?")?"&":"?")+"k="+encodeURIComponent(accessKey));
     if(!r.ok)throw new Error(r.status);
     const data=await r.json();
     if(data&&data.ok===false)throw new Error(data.error||"sync");
     if(isDirty()){await pushRemote();return;} // 拉取期間使用者改了資料，改推本機
-    if(data&&Array.isArray(data.trips)&&data.trips.length){state=data;const changed=ensureData();saveLocal();render();if(changed){save();return;}}
+    if(data&&Array.isArray(data.trips)&&data.trips.length){if(quiet&&JSON.stringify(data)===JSON.stringify(state)){setSync("","已同步 ✓");return;}state=data;const changed=ensureData();saveLocal();render();if(changed){save();return;}}
     else{save();return;} // 遠端空的，把本機資料推上去
     setSync("","已同步 ✓");
   }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":(!navigator.onLine?OFFLINE_MSG:"連不上同步，使用本機資料"));}
 }
 function retrySync(){if(isDirty()&&!pushing)pushRemote();}
+function periodicPull(){ // 每分鐘自動拉最新資料：編輯中/離線/有未同步修改時跳過
+  if(document.visibilityState!=="visible"||!navigator.onLine||isDirty()||pushing)return;
+  const mb=document.getElementById("modalBg");
+  if(mb&&mb.classList.contains("open"))return;
+  loadRemote(true);
+}
 window.addEventListener("online",retrySync);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")retrySync();});
 setInterval(retrySync,60000);
+setInterval(periodicPull,60000);
 function init(){
   try{state=JSON.parse(localStorage.getItem(LS_DATA));}catch(e){state=null;}
   if(!state||!Array.isArray(state.trips)){state=seedData();}
