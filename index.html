@@ -222,6 +222,7 @@ textarea{min-height:68px}
 "use strict";
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const localIso=(d=new Date())=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS_DATA="tripPlannerDataV1", LS_URL="tripPlannerSyncUrl", LS_KEY="tripPlannerAccessKey", LS_IDENTITY="tripPlannerIdentity", LS_DIRTY="tripPlannerDirty";
 
@@ -729,7 +730,7 @@ function init(){
 const trip=()=>state.trips.find(t=>t.id===view.tripId);
 function datesOf(t){
   const out=[];let d=new Date(t.start+"T00:00:00");const end=new Date(t.end+"T00:00:00");
-  while(d<=end&&out.length<60){out.push(d.toISOString().slice(0,10));d.setDate(d.getDate()+1);}
+  while(d<=end&&out.length<60){out.push(localIso(d));d.setDate(d.getDate()+1);}
   return out.length?out:[t.start];
 }
 const fmtDay=s=>{const d=new Date(s+"T00:00:00");return (d.getMonth()+1)+"/"+d.getDate()+"（"+"日一二三四五六"[d.getDay()]+"）";};
@@ -750,7 +751,7 @@ const IMG={
  beach:"https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?w=1400&q=80&auto=format&fit=crop"
 };
 const coverFor=t=>/曼谷|泰國/.test(t.dest+t.name)?IMG.bangkok:IMG.generic;
-const tripStatus=t=>{const today=new Date().toISOString().slice(0,10);
+const tripStatus=t=>{const today=localIso();
   return today<t.start?"即將出發":today>t.end?"已結束":"旅行中";};
 const dayVisual=(t,date)=>{
   const bkk={"2026-12-22":[IMG.bangkok,"抵達曼谷・迎賓晚餐"],
@@ -2013,7 +2014,7 @@ async function fetchWeather(city,date){
 }
 function weatherHtml(t,date){
   const city=weatherCityFor(t,date);if(!city)return "";
-  const diff=Math.round((new Date(date+"T00:00:00")-new Date(new Date().toISOString().slice(0,10)+"T00:00:00"))/86400000);
+  const diff=Math.round((new Date(date+"T00:00:00")-new Date(localIso()+"T00:00:00"))/86400000);
   if(diff<0)return "";
   if(diff>15){
     const hint=SEASONAL_HINT[city];
@@ -2274,7 +2275,7 @@ async function askAi(){
   const recent=aiOwnChat(t,identity).slice(-3)
     .map(m=>"問："+m.q+" 答："+String(m.a).slice(0,200)).join("；");
   const context="旅程「"+t.name+"」，目的地 "+t.dest+"，日期 "+t.start+" ～ "+t.end+
-    "，今天 "+new Date().toISOString().slice(0,10)+
+    "，今天 "+localIso()+
     (recent?"。最近對話："+recent:"");
   try{
     const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
@@ -2368,7 +2369,7 @@ function renderTripCal(){
    <div class="actions"><button type="button" class="primary" ${tripRange.end?"":"disabled"} onclick="tripRange.open=false;renderTripCal()">完成</button></div>`;
 }
 function editTrip(id){
-  const t=id?state.trips.find(x=>x.id===id):{name:"",dest:"",start:new Date().toISOString().slice(0,10),end:new Date().toISOString().slice(0,10)};
+  const t=id?state.trips.find(x=>x.id===id):{name:"",dest:"",start:localIso(),end:localIso()};
   tripRange={start:t.start,end:t.end,month:t.start.slice(0,7),open:true};
   openModal(`<h2>${id?"編輯":"新增"}旅程</h2>
    <label>旅程名稱</label><input id="f_name" value="${esc(t.name)}" placeholder="例：東京五日遊">
