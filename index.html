@@ -835,7 +835,7 @@ function itemsHtml(t){
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])}</div></div></div>`;
   h+=weatherHtml(t,view.day);
   h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程給家人</button></div>`;
-  const list=t.items.filter(i=>i.date===view.day);
+  const list=t.items.filter(i=>i.date===view.day).slice().sort(byTime);
   const pending=list.filter(i=>/待訂|待預訂|未訂/.test(i.title+i.note));
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
   if(!list.length)h+=`<div class="empty">這天還沒有行程，點右下角新增，或看看下方推薦景點</div>`;
@@ -1874,9 +1874,10 @@ function navUrl(i,t){
 function placeQuery(place,t){
   return (place+(t.dest&&!place.includes(t.dest)?" "+t.dest:"")).trim();
 }
+const byTime=(a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99");
 function dayPlaces(t,date){
   const out=[];
-  t.items.filter(i=>i.date===date&&i.place).forEach(i=>{
+  t.items.filter(i=>i.date===date&&i.place).slice().sort(byTime).forEach(i=>{
     const q=placeQuery(i.place,t);
     if(out[out.length-1]!==q)out.push(q);
   });
@@ -1916,7 +1917,7 @@ function exportText(t){
   datesOf(t).forEach(d=>{
     lines.push("");
     lines.push("【"+fmtDay(d)+"】");
-    const list=t.items.filter(i=>i.date===d);
+    const list=t.items.filter(i=>i.date===d).slice().sort(byTime);
     if(!list.length){lines.push("（無行程）");return;}
     list.forEach(i=>{
       lines.push((i.time||"--:--")+" "+i.title+(i.place?"（"+i.place+"）":""));
