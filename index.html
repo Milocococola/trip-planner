@@ -2208,6 +2208,7 @@ function todosHtml(t){
 }
 function completePending(id){
   const i=(trip().items||[]).find(x=>x.id===id);if(!i)return;
+  if(!confirm("「"+i.title+"」已經訂好了嗎？按確定會移除待訂標籤。")){render();return;}
   i.pending=false;save();render();
 }
 function gotoPendingItem(id){
