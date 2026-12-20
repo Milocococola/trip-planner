@@ -2159,14 +2159,14 @@ function packingHtml(t){
   if(!total)h+=`<div class="empty">清單是空的，點右下角新增</div>`;
   else h+=`<div class="card">`+t.packing.map(x=>`
     <div class="pack-row"><input type="checkbox" ${x.done?"checked":""} onchange="togglePack('${x.id}')">
-    <span class="grow ${x.done?"done":""}">${esc(x.name)}</span>
+    <span class="grow ${x.done?"done":""}">${esc(x.name)}${x.note?`<span class="souv-note">${esc(x.note)}</span>`:""}</span>
     <button class="icon" aria-label="刪除" onclick="delPack('${x.id}')">✕</button></div>`).join("")+`</div>`;
   return h;
 }
 function togglePack(id){const x=trip().packing.find(p=>p.id===id);if(x){x.done=!x.done;save();render();}}
 function delPack(id){const t=trip();t.packing=t.packing.filter(p=>p.id!==id);save();render();}
 function addPack(){
-  openModal(`<h2>新增行李項目</h2>
+  openModal(`<h2>新增行李項目</h2><button class="primary" style="width:100%" onclick="openAiPack()">🤖 AI 行李建議</button>
    <label>項目名稱</label><input id="f_pack" placeholder="例：泳衣">
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="savePack()">加入清單</button></div>`);
@@ -2722,6 +2722,89 @@ function addAiSouv(){
     const note=[sg.price||"",sg.note||""].filter(Boolean).join("・");
     t.souvenirs.push({id:uid(),name:sg.name,place:existingPlace||base,note,bought:false});
     added++;
+  });
+  closeModal();save();render();
+  if(!added)alert("沒有勾選任何一項，或勾選的都已經在清單裡了。");
+}
+
+/* ===== AI 行李建議：依目的地、天數、季節與行程推薦，勾選後加入清單 ===== */
+let aiPackState={busy:false,error:"",limit:false,list:null,checked:{}};
+function openAiPack(){
+  if(aiPackState.busy)return;
+  aiPackState={busy:false,error:"",limit:false,list:null,checked:{}};
+  runAiPack();
+}
+async function runAiPack(){
+  const t=trip();if(!t)return;
+  const st=aiPackState;st.busy=true;st.error="";st.limit=false;
+  openModal(`<h2>🤖 AI 行李建議</h2>
+   <p class="muted">正在依「${esc(t.dest||t.name)}」${esc(t.start)} ～ ${esc(t.end)} 的天數、季節和行程想行李清單…</p>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" disabled>AI 建議中…</button></div>`);
+  try{
+    const body={...authFields(),action:"recommendPacking",
+      dest:t.dest||"",tripName:t.name||"",start:t.start,end:t.end,
+      items:(t.items||[]).slice(0,80).map(i=>({date:i.date||"",title:String(i.title||"").slice(0,60),place:String(i.place||"").slice(0,60)})),
+      existing:(Array.isArray(t.packing)?t.packing:[]).slice(0,100).map(x=>String(x.name||"").slice(0,80))};
+    const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
+    const res=await r.json();
+    if(!res||res.ok!==true||!Array.isArray(res.suggestions)||!res.suggestions.length)
+      throw new Error((res&&res.error)||"failed");
+    const existing=new Set((Array.isArray(t.packing)?t.packing:[]).map(x=>String(x.name||"").trim()));
+    st.list=res.suggestions.filter(sg=>sg&&sg.name&&!existing.has(String(sg.name).trim()));
+    st.checked={};st.list.forEach((sg,i)=>{st.checked[i]=true;});
+    st.busy=false;renderAiPack();
+  }catch(e){
+    st.busy=false;
+    const m=String(e.message||e);
+    st.limit=m==="anon_limit";
+    st.error=m==="anon_limit"?ANON_LIMIT_MSG+"註冊後按「再試一次」就能繼續。"
+      :m==="unauthorized"?"登入狀態失效，請重新登入帳號或用分享連結開啟再試。"
+      :m==="no_ai_key"?"AI 尚未設定：後端還沒設定 Gemini 金鑰，請先完成設定。"
+      :(m.includes("gemini_http_503")||m.includes("gemini_http_429"))?"AI 現在忙碌中，等一下按「再試一次」。"
+      :"建議失敗（網路或 AI 問題），按「再試一次」重試。";
+    renderAiPack();
+  }
+}
+function renderAiPack(){
+  const st=aiPackState,t=trip();
+  if(st.error||!st.list){
+    openModal(`<h2>🤖 AI 行李建議</h2>
+     <p class="muted" style="color:var(--coral);font-weight:700">${esc(st.error||"AI 沒有給出建議，再試一次。")}</p>
+     ${st.limit?`<div class="actions"><button class="primary" onclick="openSettings()">去註冊/登入帳號</button></div>`:""}
+     <div class="actions"><button onclick="closeModal()">取消</button>
+     <button class="primary" onclick="runAiPack()">再試一次</button></div>`);
+    return;
+  }
+  if(!st.list.length){
+    openModal(`<h2>🤖 AI 行李建議</h2>
+     <p class="muted">AI 建議的都已經在你的行李清單裡了，沒有新的可以加。</p>
+     <div class="actions"><button onclick="closeModal()">取消</button>
+     <button class="primary" onclick="runAiPack()">再建議一次</button></div>`);
+    return;
+  }
+  const rows=st.list.map((sg,i)=>`
+   <label class="souv" style="cursor:pointer">
+    <input type="checkbox" ${st.checked[i]?"checked":""} onchange="aiPackState.checked[${i}]=this.checked">
+    <span class="grow"><b>${esc(sg.name)}</b>
+    ${sg.note?`<span class="souv-note">${esc(sg.note)}</span>`:""}</span>
+   </label>`).join("");
+  openModal(`<h2>🤖 AI 行李建議</h2>
+   <p class="muted">依「${esc((t&&(t.dest||t.name))||"")}」天數、季節和行程推薦，取消勾選不需要帶的。</p>
+   <div class="card">${rows}</div>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="addAiPack()">加入勾選的</button></div>
+   <div class="actions"><button onclick="runAiPack()">換一批建議</button></div>`);
+}
+function addAiPack(){
+  const t=trip(),st=aiPackState;if(!t||!st.list)return;
+  if(!Array.isArray(t.packing))t.packing=[];
+  const existing=new Set(t.packing.map(x=>String(x.name||"").trim()));
+  let added=0;
+  st.list.forEach((sg,i)=>{
+    if(!st.checked[i]||existing.has(String(sg.name).trim()))return;
+    t.packing.push({id:uid(),name:sg.name,note:sg.note||"",done:false});
+    existing.add(String(sg.name).trim());added++;
   });
   closeModal();save();render();
   if(!added)alert("沒有勾選任何一項，或勾選的都已經在清單裡了。");

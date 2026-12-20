@@ -27,6 +27,78 @@
   }
 }
 
+/* AI 行李建議：依目的地、天數、季節與行程內容推薦，只回傳不寫入 */
+function recommendPacking_(payload) {
+  if (!geminiKeys_().length) return jsonOut_({ ok: false, error: 'no_ai_key' });
+  var dest = String(payload.dest || '').trim().slice(0, 60);
+  var tripName = String(payload.tripName || '').trim().slice(0, 60);
+  var start = String(payload.start || '').slice(0, 10);
+  var end = String(payload.end || '').slice(0, 10);
+  if (!dest && !tripName) return jsonOut_({ ok: false, error: 'empty_input' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) {
+    return jsonOut_({ ok: false, error: 'empty_input' });
+  }
+  var days = Math.round((new Date(end + 'T00:00:00Z') -
+    new Date(start + 'T00:00:00Z')) / 86400000) + 1;
+  var items = Array.isArray(payload.items) ? payload.items.slice(0, 80) : [];
+  var lines = items.map(function (it) {
+    if (!it) return '';
+    return [String(it.date || '').slice(0, 10),
+            String(it.title || '').trim().slice(0, 60),
+            String(it.place || '').trim().slice(0, 60)]
+      .filter(Boolean).join(' ');
+  }).filter(Boolean).join('\n').slice(0, 5000);
+  var existingList = (Array.isArray(payload.existing) ? payload.existing : [])
+    .slice(0, 100).map(function (n) {
+      return String(n || '').trim().slice(0, 80);
+    }).filter(Boolean);
+  var existing = existingList.join('、').slice(0, 2500);
+  var prompt = '你是熟悉各國旅遊的行李打包助手。依目的地、旅程日期與行程內容，' +
+    '推薦 10-15 項最值得補進行李清單的物品，只回傳 JSON，不要解釋、不要 markdown 圍欄，格式：' +
+    '{"suggestions":[{"name":"物品名稱","note":"一句話說明為什麼要帶"}]}。' +
+    '規則：考慮當地該季節的氣候與日夜溫差、入境文件/簽證或入境卡、' +
+    '當地插座型式與電壓（需要轉接頭或變壓提醒就寫進 note）、貨幣與支付、' +
+    '行程活動需要的裝備（例如滑雪、寺廟參拜、海邊、登山、正式餐廳），' +
+    '依旅程天數提醒衣物數量或洗衣用品；優先推薦容易忘記但當地真的需要的，' +
+    '不要推薦清單已有的物品，也不要只給泛用清單；name 簡潔（可含數量），' +
+    'note 一句話講用途或注意事項；繁體中文，專有名詞保留原文。' +
+    '\n目的地：' + (dest || tripName) +
+    (tripName ? '\n旅程名稱：' + tripName : '') +
+    '\n旅程日期：' + start + ' ～ ' + end + '（共 ' + days + ' 天）' +
+    (lines ? '\n行程：\n' + lines : '') +
+    (existing ? '\n行李清單已有（不要重複）：' + existing : '');
+  try {
+    var res = geminiFetch_([{ text: prompt }]);
+    if (res.error) return jsonOut_({ ok: false, error: res.error });
+    var out = res.text;
+    if (!out) return jsonOut_({ ok: false, error: 'gemini_empty' });
+    out = out.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    var a = out.indexOf('{'), b = out.lastIndexOf('}');
+    if (a < 0 || b <= a) return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    var r = JSON.parse(out.slice(a, b + 1));
+    if (!r || !Array.isArray(r.suggestions)) {
+      return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    }
+    var seen = {};
+    existingList.forEach(function (n) { seen[n] = true; });
+    var suggestions = [];
+    r.suggestions.slice(0, 15).forEach(function (sg) {
+      if (!sg || !String(sg.name || '').trim()) return;
+      var name = String(sg.name).trim().slice(0, 80);
+      if (seen[name]) return;
+      seen[name] = true;
+      suggestions.push({
+        name: name,
+        note: String(sg.note || '').trim().slice(0, 200)
+      });
+    });
+    if (!suggestions.length) return jsonOut_({ ok: false, error: 'no_suggestions' });
+    return jsonOut_({ ok: true, suggestions: suggestions });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: 'gemini_failed' });
+  }
+}
+
 /* ================= 記帳多使用者（帳號＋密碼） =================
  * 與旅程同步共用同一個試算表，但資料完全分開：
  *   工作表 ledgerUsers：username | salt | hash | tokenHash | createdAt |
@@ -76,75 +148,3 @@ function getOrCreateSheet_(name) {
 function sha256Hex_(text) {
   var bytes = Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
-  var out = '';
-  for (var i = 0; i < bytes.length; i++) {
-    var b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
-    out += (b < 16 ? '0' : '') + b.toString(16);
-  }
-  return out;
-}
-
-function constEq_(a, b) {
-  a = String(a || ''); b = String(b || '');
-  if (!a || a.length !== b.length) return false;
-  var diff = 0;
-  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-function newToken_() {
-  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-}
-
-/** 讀全部使用者。回傳 [{row,username,salt,hash,tokenHash,createdAt,disabled,role,failCount,lockedUntil}] */
-function readLedgerUsers_() {
-  var sheet = getOrCreateSheet_(LEDGER_USERS_SHEET);
-  var last = sheet.getLastRow();
-  if (last < 1) return [];
-  var values = sheet.getRange(1, 1, last, 9).getValues();
-  var users = [];
-  for (var i = 0; i < values.length; i++) {
-    var v = values[i];
-    if (!String(v[0] || '').trim()) continue;
-    users.push({
-      row: i + 1,
-      username: String(v[0]),
-      salt: String(v[1] || ''),
-      hash: String(v[2] || ''),
-      tokenHash: String(v[3] || ''),
-      createdAt: v[4] ? new Date(v[4]).toISOString() : '',
-      disabled: v[5] === true || String(v[5]).toLowerCase() === 'true',
-      role: String(v[6] || 'user'),
-      failCount: Number(v[7]) || 0,
-      lockedUntil: Number(v[8]) || 0
-    });
-  }
-  return users;
-}
-
-function findLedgerUser_(users, username) {
-  username = String(username || '');
-  for (var i = 0; i < users.length; i++) {
-    if (users[i].username === username) return users[i];
-  }
-  return null;
-}
-
-function setUserCell_(user, col, value) {
-  getOrCreateSheet_(LEDGER_USERS_SHEET).getRange(user.row, col).setValue(value);
-}
-
-/** 發新 token 給使用者（保留最近 5 個裝置），回傳原始 token（只回這一次）。 */
-function issueToken_(user) {
-  var token = newToken_();
-  var hashes = user.tokenHash ? user.tokenHash.split(',').filter(Boolean) : [];
-  hashes.push(sha256Hex_(token));
-  while (hashes.length > 5) hashes.shift();
-  user.tokenHash = hashes.join(',');
-  setUserCell_(user, 4, user.tokenHash);
-  return token;
-}
-
-/** 以帳號+token 驗證；成功回使用者物件，失敗/停用回 null。 */
-function ledgerAuth_(username, token) {
-  if (!username || !token) return null;

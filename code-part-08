@@ -1,0 +1,36 @@
+      if (payload.action === 'ocrPhoto') return ocrPhoto_(payload);
+      if (payload.action === 'translate') return translateWithGemini_(payload);
+      if (payload.action === 'importItinerary') return importItinerary_(payload);
+      if (payload.action === 'recommendSouvenirs') return recommendSouvenirs_(payload);
+      if (payload.action === 'recommendItinerary') return recommendItinerary_(payload);
+      if (payload.action === 'recommendPacking') return recommendPacking_(payload);
+      return askAi_(payload);
+    }
+    if (!keyOk_(payload.key) && !findShareTrip_(payload.key)) {
+      return jsonOut_({ ok: false, error: 'unauthorized' });
+    }
+    var data = payload.data;
+    if (!data || !Array.isArray(data.trips)) {
+      return jsonOut_({ ok: false, error: '格式錯誤：需要 {key, data:{trips:[...]}}' });
+    }
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      if (keyOk_(payload.key)) {
+        /* master：整包儲存，與舊版完全相同（mode 是回應欄位，不存） */
+        delete data.mode;
+        writeMasterData_(data);
+      } else if (saveShareTrip_(payload.key, data)) {
+        /* shareKey：只合併那一趟回原容器，其餘旅程忽略 */
+        return jsonOut_({ ok: true, mode: 'trip', savedAt: new Date().toISOString() });
+      } else {
+        return jsonOut_({ ok: false, error: 'unauthorized' });
+      }
+    } finally {
+      lock.releaseLock();
+    }
+    return jsonOut_({ ok: true, savedAt: new Date().toISOString() });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err) });
+  }
+}
