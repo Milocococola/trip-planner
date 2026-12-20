@@ -2376,7 +2376,7 @@ function chooseMode(){
    <p class="muted">兩種方式都可以，之後隨時能改。</p>
    <div class="card" style="margin:12px 0"><b>📱 本機使用</b><p class="muted">不用註冊，旅程只存在這支手機。換手機或清除瀏覽資料會不見，也不能分享給家人一起編輯。之後註冊帳號可以把本機旅程同步上雲端。</p>
    <button class="primary" style="width:100%" onclick="chooseLocal()">用本機模式開始</button></div>
-   <div class="card" style="margin:12px 0"><b>☁️ 註冊帳號同步</b><p class="muted">旅程存在你的帳號雲端，換手機登入就回來，也能分享單趟給家人一起編輯。與記帳工具同一組帳號。</p>
+   <div class="card" style="margin:12px 0"><b>☁️ 註冊帳號同步</b><p class="muted">旅程存在你的帳號雲端，換手機登入就回來，也能分享單趟給家人一起編輯。與記帳工具（另一個 app）同一組帳號。</p>
    <button class="primary" style="width:100%" onclick="openSettings()">註冊／登入帳號</button></div>
    <div class="actions"><button onclick="closeModal()">取消</button></div>`);
 }
@@ -2687,7 +2687,7 @@ async function accountAuth(action){
     location.hash="";location.reload(); // 切到帳號模式重新載入
   }catch(e){
     const m=String(e.message||e);
-    if(el)el.textContent=m==="bad_login"?"帳號或密碼不正確（與記帳工具同一組帳號）。"
+    if(el)el.textContent=m==="bad_login"?"帳號或密碼不正確（與記帳工具（另一個 app）同一組帳號）。"
       :m==="username_taken"?"這個帳號已被使用，換一個，或直接登入。"
       :m==="invalid_username"?"帳號需 2–20 字（中文、英文、數字、底線）。"
       :m==="weak_password"?"密碼至少 6 字。"
@@ -2704,7 +2704,7 @@ function openSettings(){
    <h2 style="margin-top:18px">帳號（選用）</h2>
    ${auth?`<p class="muted">目前登入：<b>${esc(auth.username)}</b>。帳號模式下，旅程只存在你的帳號裡，別人看不到；分享單趟旅程時用行程頁的「🔗 分享這趟」，對方不用帳號也只看得到那一趟。${hashKey?"<br><b>注意：這次是用分享連結開啟，同步走連結的鑰匙，帳號旅程不會顯示。</b>":""}</p>
    <div class="actions"><button onclick="accountLogout()">登出帳號</button></div>`
-   :`<p class="muted">登入後旅程只屬於你的帳號，別人看不到，也能自己建立新旅程。與記帳工具同一組帳號；還沒有帳號可直接註冊。不登入也能用家人分享連結（只看得到被分享的那一趟）。</p>
+   :`<p class="muted">登入後旅程只屬於你的帳號，別人看不到，也能自己建立新旅程。與記帳工具（另一個 app）同一組帳號；還沒有帳號可直接註冊。不登入也能用家人分享連結（只看得到被分享的那一趟）。</p>
    <label>帳號</label><input id="f_acc_user" autocomplete="username" placeholder="帳號">
    <label>密碼</label><input id="f_acc_pass" type="password" autocomplete="current-password" placeholder="密碼（至少 6 字）">
    <div class="actions"><button onclick="accountAuth('ledgerRegister')">註冊新帳號</button>
