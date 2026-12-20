@@ -3074,7 +3074,8 @@ function addSpot(name,area){
 }
 function souvPlaceOptions(){
   const t=trip();const places=[...new Set((t.souvenirs||[]).map(x=>x.place).filter(Boolean))];
-  return `<datalist id="souv_places">${places.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`;
+  if(!places.length)return "";
+  return `<div class="chip-label">之前用過的場所（點一下填入）</div><div class="chip-row">${places.map(x=>`<button type="button" class="chip" onclick="document.getElementById('f_place').value=${JSON.stringify(x).replace(/"/g,'&quot;')}">${esc(x)}</button>`).join("")}</div>`;
 }
 function addSouv(){
   pendingPhoto.souv=null;
@@ -3090,7 +3091,7 @@ function addSouv(){
   openModal(`<h2>新增紀念品</h2><button class="primary" style="width:100%" onclick="openAiSouv()">🤖 AI 推薦紀念品</button>
    ${photoFieldHtml("souv","拍照/上傳照片辨識品名")}
    <label>名稱</label><input id="f_name" placeholder="例：芒果乾">
-   <label>購買場所（分組，可選之前用過的或自己打）</label><input id="f_place" list="souv_places" placeholder="例：Big C">${souvPlaceOptions()}
+   <label>購買場所（分組，可選之前用過的或自己打）</label><input id="f_place" placeholder="例：Big C">${souvPlaceOptions()}
    ${chips}
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveSouv()">新增</button></div>`);
@@ -3111,7 +3112,7 @@ function editSouv(id){
   openModal(`<h2>編輯紀念品</h2>
    ${photoFieldHtml("souv","拍照/上傳照片辨識品名")}
    <label>名稱</label><input id="f_name" value="${esc(s.name)}">
-   <label>購買場所（分組，可選之前用過的或自己打）</label><input id="f_place" list="souv_places" value="${esc(s.place||"")}">${souvPlaceOptions()}
+   <label>購買場所（分組，可選之前用過的或自己打）</label><input id="f_place" value="${esc(s.place||"")}">${souvPlaceOptions()}
    <label>備註</label><input id="f_note" value="${esc(s.note||"")}">
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveEditSouv('${id}')">儲存</button></div>`);
