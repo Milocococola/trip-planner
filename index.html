@@ -844,7 +844,7 @@ function listHtml(){
   let h=`<div class="hero"><img src="${IMG.hero}" alt="旅行地圖與相機">
     <div class="glass"><div class="kicker">✦ 行程・紀念品・分帳，一趟一本搞定</div>
     <div class="big">我的旅程</div><div class="small-line">下一趟，去哪裡？</div></div></div>
-   <button class="create-btn" onclick="editTrip(null)">＋ 建立新旅程</button>`;
+`;
   if(!state.trips.length)return h+`<div class="empty">${(!canSync()&&!auth)?"歡迎使用旅程規劃！<br>點下方「＋ 新增旅程」，可以選本機使用（只存這支手機），或註冊帳號同步到雲端。":"還沒有旅程，點下方按鈕建立第一趟吧！"}</div>`;
   return h+state.trips.map(t=>{const days=datesOf(t).length;return `
    <div class="card trip-card" onclick="openTrip('${t.id}')">
