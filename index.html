@@ -831,7 +831,27 @@ const IMG={
  generic:"https://images.unsplash.com/photo-1503220317375-aaad61436b1b?w=1400&q=80&auto=format&fit=crop",
  beach:"https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?w=1400&q=80&auto=format&fit=crop"
 };
-const coverFor=t=>/曼谷|泰國/.test(t.dest+t.name)?IMG.bangkok:IMG.generic;
+const COVER_KEYWORDS=[["曼谷|泰國",IMG.bangkok],["海邊|海島|沙灘|沖繩|墾丁|澎湖",IMG.beach]];
+const coverFor=t=>{const hit=COVER_KEYWORDS.find(([re])=>new RegExp(re).test(t.dest+t.name));return hit?hit[1]:IMG.generic;};
+// 依目的地自動抓維基百科代表圖當背景（快取在本機，抓不到用預設圖）
+async function autoCovers(){
+  for(const img of document.querySelectorAll("img[data-cover-dest]")){
+    const dest=img.dataset.coverDest;if(!dest)continue;
+    const ck="cover:"+dest;let url=null;
+    try{url=localStorage.getItem(ck);}catch(e){}
+    if(url){img.src=url;continue;}
+    const kw=dest.split(/[・·,，、/\s]+/).filter(Boolean)[0]||dest;
+    try{
+      for(const lang of ["zh","en"]){
+        const r=await fetch("https://"+lang+".wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch="+encodeURIComponent(kw)+"&gsrlimit=5&prop=pageimages&piprop=thumbnail&pithumbsize=1200");
+        const d=await r.json();const pages=Object.values(d&&d.query&&d.query.pages||{}).sort((a,b)=>(a.index||99)-(b.index||99));
+        const page=pages.find(x=>x.thumbnail&&x.thumbnail.source);url=page&&page.thumbnail.source;
+        if(url)break;
+      }
+      if(url){img.src=url;try{localStorage.setItem(ck,url);}catch(e){}}
+    }catch(e){}
+  }
+}
 const tripStatus=t=>{const today=localIso();
   return today<t.start?"即將出發":today>t.end?"已結束":"旅行中";};
 const dayVisual=(t,date)=>{
@@ -856,7 +876,7 @@ function render(){
   $("#fab").style.display=((t&&view.tab!=="ai")||(!t&&syncMode!=="trip"))?"":"none";
   $("#hdrSub").textContent=t?(t.dest+"・"+t.start+" ～ "+t.end):"行程・紀念品・分帳，大家同步看";
   $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":view.tab==="pack"?"＋ 新增行李項目":"＋ 新增支出"):"＋ 新增旅程";
-  $("#app").innerHTML=t?tripHtml(t):listHtml();
+  $("#app").innerHTML=t?tripHtml(t):listHtml();autoCovers();
 }
 function listHtml(){
   let h=`<div class="hero"><img src="${IMG.hero}" alt="旅行地圖與相機">
@@ -867,7 +887,7 @@ function listHtml(){
   if(!state.trips.length)return h+`<div class="empty">${(!canSync()&&!auth)?"歡迎使用旅程規劃！<br>點下方「＋ 新增旅程」，可以選本機使用（只存這支手機），或註冊帳號同步到雲端。":"還沒有旅程，點下方按鈕建立第一趟吧！"}</div>`;
   return h+state.trips.map(t=>{const days=datesOf(t).length;return `
    <div class="card trip-card" onclick="openTrip('${t.id}')">
-     <div class="trip-cover"><img src="${coverFor(t)}" alt="${esc(t.dest)}" loading="lazy">
+     <div class="trip-cover"><img src="${coverFor(t)}" data-cover-dest="${esc(t.dest)}" alt="${esc(t.dest)}" loading="lazy">
        <span class="status-badge">${tripStatus(t)}</span>
        <span class="days-badge">${days} 天</span></div>
      <div class="trip-body">
@@ -888,7 +908,7 @@ function listHtml(){
 }
 function tripHtml(t){
   const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"],["pack","行李"],["ai","AI"]];
-  let h=`<div class="trip-hero"><img src="${coverFor(t)}" alt="${esc(t.dest)}">
+  let h=`<div class="trip-hero"><img src="${coverFor(t)}" data-cover-dest="${esc(t.dest)}" alt="${esc(t.dest)}">
     ${syncMode==="trip"?`<button class="hero-btn left" onclick="backToHome()">🏠 回主頁</button>`:`<button class="hero-btn left" onclick="view.tripId=null;render()">← 旅程列表</button>`}
     <button class="hero-btn right" onclick="editTrip('${t.id}')">✎ 編輯旅程</button>
     <div class="glass"><div class="kicker">${t.start} ～ ${t.end}・${datesOf(t).length} 天</div>
@@ -909,7 +929,7 @@ function itemsHtml(t){
     return `<button class="${d===view.day?"on":""}" onclick="view.day='${d}';render()">${dt.getMonth()+1}/${dt.getDate()}<span class="dow">週${"日一二三四五六"[dt.getDay()]}</span></button>`;};
   let h=`<div class="days">${days.map(dayBtn).join("")}</div>`;
   const vis=dayVisual(t,view.day);
-  h+=`<div class="day-banner" onclick="editDayTitle()" title="點一下改這天的大標題"><img src="${vis[0]}" alt="" loading="lazy">
+  h+=`<div class="day-banner" onclick="editDayTitle()" title="點一下改這天的大標題"><img src="${vis[0]}" data-cover-dest="${esc(t.dest)}" alt="" loading="lazy">
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])} <span style="font-size:14px;opacity:.85">✎</span></div></div></div>`;
   h+=weatherHtml(t,view.day);
   h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button><button onclick="openAiImport(true)">🤖 AI 匯入</button></div>`;
