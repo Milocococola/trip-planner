@@ -883,7 +883,6 @@ function listHtml(){
     <div class="glass"><div class="kicker">✦ 行程・紀念品・分帳，一趟一本搞定</div>
     <div class="big">我的旅程</div><div class="small-line">下一趟，去哪裡？</div></div></div>
 `;
-  h+=`<button class="primary ai-import-btn" onclick="openAiImport(false)">🤖 AI 匯入行程</button>`;
   if(!state.trips.length)return h+`<div class="empty">${(!canSync()&&!auth)?"歡迎使用旅程規劃！<br>點下方「＋ 新增旅程」，可以選本機使用（只存這支手機），或註冊帳號同步到雲端。":"還沒有旅程，點下方按鈕建立第一趟吧！"}</div>`;
   return h+state.trips.map(t=>{const days=datesOf(t).length;return `
    <div class="card trip-card" onclick="openTrip('${t.id}')">
@@ -932,7 +931,7 @@ function itemsHtml(t){
   h+=`<div class="day-banner" onclick="editDayTitle()" title="點一下改這天的大標題">
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])} <span style="font-size:14px;opacity:.85">✎</span></div></div></div>`;
   h+=weatherHtml(t,view.day);
-  h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button><button onclick="openAiImport(true)">🤖 AI 匯入</button></div>`;
+  h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button></div>`;
   const list=t.items.filter(i=>i.date===view.day).slice().sort(byTime);
   const pending=list.filter(isPendingItem);
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
@@ -2660,7 +2659,7 @@ function renderTripCal(){
 function editTrip(id){
   const t=id?state.trips.find(x=>x.id===id):{name:"",dest:"",start:localIso(),end:localIso()};
   tripRange={start:t.start,end:t.end,month:t.start.slice(0,7),open:true};
-  openModal(`<h2>${id?"編輯":"新增"}旅程</h2>
+  openModal(`<h2>${id?"編輯":"新增"}旅程</h2>${id?"":`<button class="primary" style="width:100%" onclick="openAiImport(false)">🤖 AI 匯入行程（貼文字或照片）</button>`}
    <label>旅程名稱</label><input id="f_name" value="${esc(t.name)}" placeholder="例：東京五日遊">
    <label>目的地（填城市或國家名會自動推薦景點與特有紀念品，如：曼谷/東京/大阪/首爾/香港/新加坡/加拿大）</label><input id="f_dest" value="${esc(t.dest)}">
    <label>旅程日期</label>
@@ -2687,7 +2686,7 @@ function delTrip(id){
 function editItem(id){
   const t=trip();const i=id?t.items.find(x=>x.id===id):{date:view.day,time:"",title:"",place:"",note:""};
   const city=Object.keys(SPOTS).find(c=>t.dest.includes(c));
-  openModal(`<h2>${id?"編輯":"新增"}行程</h2>
+  openModal(`<h2>${id?"編輯":"新增"}行程</h2>${id?"":`<button class="primary" style="width:100%" onclick="openAiImport(true)">🤖 AI 匯入行程（貼文字或照片）</button>`}
    <div class="grid2"><div><label>日期</label><input id="f_date" type="date" value="${i.date}"></div>
    <div><label>時間</label><input id="f_time" type="time" value="${esc(i.time)}"></div></div>
    <label>標題</label><input id="f_title" value="${esc(i.title)}" placeholder="例：大皇宮" oninput="recFilter(this.value)">
