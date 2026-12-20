@@ -1,3 +1,85 @@
+  try {
+    var data = readChunkedData_(TRIP_ACCOUNT_SHEET, user.username);
+    if (!data || !Array.isArray(data.trips)) data = { trips: [] };
+    return jsonOut_({ ok: true, data: data, mode: 'account' });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function tripAccountSave_(payload) {
+  var user = ledgerAuth_(payload.username, payload.token);
+  if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
+  var data = payload.data;
+  if (!data || typeof data !== 'object' || !Array.isArray(data.trips)) {
+    return jsonOut_({ ok: false, error: 'bad_data' });
+  }
+  if (JSON.stringify(data).length > LEDGER_MAX_JSON) {
+    return jsonOut_({ ok: false, error: 'data_too_large' });
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    delete data.mode;
+    writeChunkedData_(TRIP_ACCOUNT_SHEET, user.username, data);
+  } finally {
+    lock.releaseLock();
+  }
+  return jsonOut_({ ok: true, savedAt: new Date().toISOString() });
+}
+
+function ledgerGet_(payload) {
+  var user = ledgerAuth_(payload.username, payload.token);
+  if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var ledger = readLedgerData_(user.username);
+    if (!ledger && user.username === LEDGER_ADMIN_USERNAME) {
+      /* v1 單人版資料存在共用物件的 data.ledger，admin 首次登入自動繼承 */
+      try {
+        var raw = getSheet_().getRange(CELL).getValue();
+        var shared = raw ? JSON.parse(String(raw)) : null;
+        if (shared && shared.ledger && typeof shared.ledger === 'object') {
+          ledger = shared.ledger;
+          writeLedgerData_(user.username, ledger);
+        }
+      } catch (e) { /* 繼承失敗就當空帳本，不擋登入 */ }
+    }
+    return jsonOut_({ ok: true, ledger: ledger || { entries: [] } });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ledgerSave_(payload) {
+  var user = ledgerAuth_(payload.username, payload.token);
+  if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
+  var ledger = payload.ledger;
+  if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger) ||
+      (ledger.entries !== undefined && !Array.isArray(ledger.entries))) {
+    return jsonOut_({ ok: false, error: 'bad_ledger' });
+  }
+  if (JSON.stringify(ledger).length > LEDGER_MAX_JSON) {
+    return jsonOut_({ ok: false, error: 'ledger_too_large' });
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    writeLedgerData_(user.username, ledger);
+  } finally {
+    lock.releaseLock();
+  }
+  return jsonOut_({ ok: true, savedAt: new Date().toISOString() });
+}
+
+function ledgerChangePassword_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var user = ledgerAuth_(payload.username, payload.token);
+    if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
+    if (!constEq_(sha256Hex_(user.salt + String(payload.oldPassword || '')), user.hash)) {
       return jsonOut_({ ok: false, error: 'bad_login' });
     }
     if (!validPassword_(payload.newPassword)) {
@@ -66,85 +148,3 @@ function ledgerAdminDisable_(payload) {
     var disabled = payload.disabled === true;
     setUserCell_(target, 6, disabled);
     if (disabled) setUserCell_(target, 4, ''); // 停用即撤銷所有登入
-    return jsonOut_({ ok: true, disabled: disabled });
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-/**
- * 儲存全部資料：接收 {"key":..., "data":{trips:[...]}}，驗證鑰匙後寫入 A1
- * 照片上傳：接收 {"key":..., "action":"uploadPhoto", ...}，見 uploadPhoto_
- * AI 翻譯：接收 {"key":..., "action":"translate", "text":...}，見 translateWithGemini_
- * AI 辨識：接收 {"key":..., "action":"ocrPhoto", ...}，見 ocrPhoto_
- * AI 問答：接收 {"key":..., "action":"askAi", ...}，見 askAi_
- * 未帶正確鑰匙一律拒絕（fail closed）。
- */
-
-/* 本機模式訪客 AI 限次：計數存 CacheService（key 含台北日期+anonId+類別），
- * 日期進 key 所以隔天自動歸零；TTL 用上限 21600 秒（6 小時），
- * 每次使用刷新，閒置超過 6 小時計數可能提早歸零——防濫用可接受，
- * 好處是不會像 ScriptProperties 那樣被大量 anonId 灌爆儲存空間。
- * master/shareKey/帳號直接通過不計數。回傳 null=通過，否則錯誤字串。 */
-function anonAiGate_(payload) {
-  if (keyOk_(payload.key) || ledgerAuth_(payload.username, payload.token) ||
-      findShareTrip_(payload.key)) {
-    return null; // 已授權身分：無限次
-  }
-  if (payload.action === 'uploadPhoto') return 'unauthorized';
-  var anonId = String(payload.anonId || '');
-  if (!/^[A-Za-z0-9_-]{16,64}$/.test(anonId)) return 'unauthorized';
-  var isImport = payload.action === 'importItinerary';
-  var limit = isImport ? 3 : 10;
-  var day = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
-  var cacheKey = 'anonai:' + day + ':' + anonId + ':' + (isImport ? 'import' : 'ai');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    var cache = CacheService.getScriptCache();
-    var count = parseInt(cache.get(cacheKey) || '0', 10) || 0;
-    if (count >= limit) return 'anon_limit';
-    cache.put(cacheKey, String(count + 1), 21600);
-    return null;
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function doPost(e) {
-  try {
-    var body = (e && e.postData && e.postData.contents) || '';
-    var payload = JSON.parse(body); // 驗證是合法 JSON
-    if (!payload) {
-      return jsonOut_({ ok: false, error: 'unauthorized' });
-    }
-    /* 記帳帳號 action：以帳號密碼/token 驗證，不需要 ACCESS_KEY */
-    switch (payload.action) {
-      case 'ledgerRegister': return ledgerRegister_(payload);
-      case 'ledgerLogin': return ledgerLogin_(payload);
-      case 'ledgerGet': return ledgerGet_(payload);
-      case 'ledgerSave': return ledgerSave_(payload);
-      case 'ledgerChangePassword': return ledgerChangePassword_(payload);
-      case 'ledgerAdminList': return ledgerAdminList_(payload);
-      case 'ledgerAdminReset': return ledgerAdminReset_(payload);
-      case 'ledgerAdminDisable': return ledgerAdminDisable_(payload);
-      case 'tripAccountGet': return tripAccountGet_(payload);
-      case 'tripAccountSave': return tripAccountSave_(payload);
-    }
-    /* 照片/AI 類：master/shareKey/帳號無限次；本機訪客帶 anonId 限次 */
-    if (payload.action === 'uploadPhoto' || payload.action === 'ocrPhoto' ||
-        payload.action === 'translate' || payload.action === 'askAi' ||
-        payload.action === 'importItinerary' ||
-        payload.action === 'recommendSouvenirs') {
-      var gateErr = anonAiGate_(payload);
-      if (gateErr) return jsonOut_({ ok: false, error: gateErr });
-      if (payload.action === 'uploadPhoto') return uploadPhoto_(payload);
-      if (payload.action === 'ocrPhoto') return ocrPhoto_(payload);
-      if (payload.action === 'translate') return translateWithGemini_(payload);
-      if (payload.action === 'importItinerary') return importItinerary_(payload);
-      if (payload.action === 'recommendSouvenirs') return recommendSouvenirs_(payload);
-      return askAi_(payload);
-    }
-    if (!keyOk_(payload.key) && !findShareTrip_(payload.key)) {
-      return jsonOut_({ ok: false, error: 'unauthorized' });
-    }

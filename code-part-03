@@ -92,59 +92,59 @@ function recommendSouvenirs_(payload) {
   }
 }
 
-/* ================= 記帳多使用者（帳號＋密碼） =================
- * 與旅程同步共用同一個試算表，但資料完全分開：
- *   工作表 ledgerUsers：username | salt | hash | tokenHash | createdAt |
- *                       disabled | role | failCount | lockedUntil
- *                       密碼只存 SHA-256(salt+password)；登入 token 只存其
- *                       SHA-256（可多裝置，逗號分隔保留最近 5 個）。
- *   工作表 ledgerData ：username | jsonChunk1 | jsonChunk2 | ...
- *                       每位使用者一列，帳本 JSON 以 40000 字元分塊存
- *                       B 欄起（避開單一儲存格 5 萬字元上限）。
- * 這些 action 不需要 ACCESS_KEY，改以帳號密碼或帳號+token 驗證：
- *   ledgerRegister {username,password}
- *       開放任何人自由註冊，不需管理者核准。唯一管理者是帳號
- *       scott790502（role=admin），其他人一律 role=user。
- *       回 {ok,username,token,role}
- *   ledgerLogin {username,password} → {ok,username,token,role}
- *       帳號不存在/密碼錯/已停用一律回 {ok:false,error:'bad_login'}；
- *       連續失敗 10 次鎖定 10 分鐘。
- *   ledgerGet {username,token} → {ok,ledger}
- *       管理者 scott790502 帳本為空時，自動繼承舊共用資料的
- *       data.ledger（v1 單人版資料）並寫入自己的 ledgerData 列。
- *   ledgerSave {username,token,ledger} → {ok,savedAt}（上限約 2MB）
- *   ledgerChangePassword {username,token,oldPassword,newPassword}
- *       → {ok,token}（舊 token 全部失效）
- *   ledgerAdminList {username,token}（僅 scott790502）→ {ok,users:[...]}（不含雜湊）
- *   ledgerAdminReset {username,token,target,newPassword}（僅 scott790502）
- *   ledgerAdminDisable {username,token,target,disabled}（僅 scott790502，不可停用自己）
- * ocrPhoto / uploadPhoto 除了 ACCESS_KEY，也接受記帳帳號+token。
- */
-
-var LEDGER_USERS_SHEET = 'ledgerUsers';
-var LEDGER_DATA_SHEET = 'ledgerData';
-var TRIP_ACCOUNT_SHEET = 'tripAccountData'; // 帳號模式旅程（分塊格式同 ledgerData）
-var LEDGER_CHUNK = 40000;
-var LEDGER_MAX_JSON = 2000000;
-var LEDGER_ADMIN_USERNAME = 'scott790502'; // 唯一管理者，其他帳號不可管理他人
-function ledgerRole_(username) {
-  return username === LEDGER_ADMIN_USERNAME ? 'admin' : 'user';
-}
-
-function getOrCreateSheet_(name) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(name);
-  if (!sheet) sheet = ss.insertSheet(name);
-  return sheet;
-}
-
-function sha256Hex_(text) {
-  var bytes = Utilities.computeDigest(
-    Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
-  var out = '';
-  for (var i = 0; i < bytes.length; i++) {
-    var b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
-    out += (b < 16 ? '0' : '') + b.toString(16);
+/* AI 推薦行程：依天數安排、只填補既有規劃的空檔，不寫入資料 */
+function recommendItinerary_(payload) {
+  if (!geminiKeys_().length) return jsonOut_({ ok: false, error: 'no_ai_key' });
+  var dest = String(payload.dest || '').trim().slice(0, 60);
+  var tripName = String(payload.tripName || '').trim().slice(0, 60);
+  var start = String(payload.start || '').slice(0, 10);
+  var end = String(payload.end || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) {
+    return jsonOut_({ ok: false, error: 'empty_input' });
   }
-  return out;
-}
+  if (!dest && !tripName) return jsonOut_({ ok: false, error: 'empty_input' });
+  var items = Array.isArray(payload.items) ? payload.items.slice(0, 120) : [];
+  var lines = items.map(function (it) {
+    if (!it) return '';
+    return [String(it.date || '').slice(0, 10),
+            String(it.time || '').slice(0, 5),
+            String(it.title || '').trim().slice(0, 60),
+            String(it.place || '').trim().slice(0, 60)]
+      .filter(Boolean).join(' ');
+  }).filter(Boolean).join('\n').slice(0, 6000);
+  var prompt = '你是熟悉各國旅遊的行程規劃助手。依目的地與旅程日期安排行程，' +
+    '只回傳 JSON，不要解釋、不要 markdown 圍欄，格式：' +
+    '{"items":[{"date":"YYYY-MM-DD","time":"HH:MM","title":"行程名稱",' +
+    '"place":"地點","note":"備註"}]}。' +
+    '規則：日期只能在旅程起訖日（含）之內；' +
+    '只填補空檔——已有行程的時段不要排任何東西，同一天已有行程時只補前後' +
+    '空時段，並預留移動時間、不要跟已有行程時間太接近或衝突；' +
+    '不要重複已有行程的景點餐廳；完全空白的天完整安排一整天；' +
+    '每天充實不鬆散（約 4-6 個行程）但留休息緩衝，不要排太趕；' +
+    '優先目前熱門、在地人會去的景點與餐廳；小吃/餐廳 title 或 note 要標店名，' +
+    '不要只寫食物名稱；時間要合理（配合景點開放時間、餐廳用餐時段、' +
+    '相鄰地點距離近的排在一起減少移動）；第一天考慮抵達時間不要排太早、' +
+    '最後一天考慮返程不要排太晚（若已有航班行程依其時間避開）；' +
+    'note 寫實用提醒（門票、只收現金、需預約、必點等），沒有就留空字串；' +
+    '繁體中文，專有名詞/店名保留原文。' +
+    '\n目的地：' + (dest || tripName) +
+    (tripName ? '\n旅程名稱：' + tripName : '') +
+    '\n旅程日期：' + start + ' ～ ' + end +
+    (lines ? '\n已有行程（這些時段不要排、不要重複）：\n' + lines
+           : '\n目前完全沒有行程，請完整安排每一天。');
+  try {
+    var res = geminiFetch_([{ text: prompt }]);
+    if (res.error) return jsonOut_({ ok: false, error: res.error });
+    var out = res.text;
+    if (!out) return jsonOut_({ ok: false, error: 'gemini_empty' });
+    out = out.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    var a = out.indexOf('{'), b = out.lastIndexOf('}');
+    if (a < 0 || b <= a) return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    var r = JSON.parse(out.slice(a, b + 1));
+    if (!r || !Array.isArray(r.items)) {
+      return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    }
+    var seen = {};
+    items.forEach(function (it) {
+      if (it && it.title) seen[String(it.title).trim()] = true;
+    });

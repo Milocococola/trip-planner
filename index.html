@@ -932,6 +932,7 @@ function itemsHtml(t){
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])} <span style="font-size:14px;opacity:.85">✎</span></div></div></div>`;
   h+=weatherHtml(t,view.day);
   h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button></div>`;
+  h+=`<button class="primary" style="width:100%;margin-bottom:12px" onclick="openAiItin()">🤖 AI 推薦行程（依天數安排、填補空檔）</button>`;
   const list=t.items.filter(i=>i.date===view.day).slice().sort(byTime);
   const pending=list.filter(isPendingItem);
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
@@ -2656,6 +2657,93 @@ function addAiSouv(){
   });
   closeModal();save();render();
   if(!added)alert("沒有勾選任何一項，或勾選的都已經在清單裡了。");
+}
+/* ===== AI 推薦行程：依天數安排、填補既有規劃空檔，勾選後加入 ===== */
+let aiItinState={busy:false,error:"",limit:false,list:null,checked:{}};
+function openAiItin(){
+  if(aiItinState.busy)return;
+  aiItinState={busy:false,error:"",limit:false,list:null,checked:{}};
+  runAiItin();
+}
+async function runAiItin(){
+  const t=trip();if(!t)return;
+  const st=aiItinState;st.busy=true;st.error="";st.limit=false;
+  openModal(`<h2>🤖 AI 推薦行程</h2>
+   <p class="muted">正在依「${esc(t.dest||t.name)}」${esc(t.start)} ～ ${esc(t.end)} 的天數安排行程，已有規劃的時段會避開、只填補空檔…</p>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" disabled>AI 安排中…</button></div>`);
+  try{
+    const body={...authFields(),action:"recommendItinerary",
+      dest:t.dest||"",tripName:t.name||"",start:t.start,end:t.end,
+      items:(t.items||[]).slice(0,120).map(i=>({date:i.date||"",time:i.time||"",title:String(i.title||"").slice(0,60),place:String(i.place||"").slice(0,60)}))};
+    const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
+    const res=await r.json();
+    if(!res||res.ok!==true||!Array.isArray(res.items)||!res.items.length)
+      throw new Error((res&&res.error)||"failed");
+    const existing=new Set((t.items||[]).map(i=>String(i.title||"").trim()));
+    st.list=res.items.filter(it=>it&&it.title&&it.date&&!existing.has(String(it.title).trim()));
+    st.checked={};st.list.forEach((it,i)=>{st.checked[i]=true;});
+    st.busy=false;renderAiItin();
+  }catch(e){
+    st.busy=false;
+    const m=String(e.message||e);
+    st.limit=m==="anon_limit";
+    st.error=m==="anon_limit"?ANON_LIMIT_MSG+"註冊後按「再試一次」就能繼續。"
+      :m==="unauthorized"?"登入狀態失效，請重新登入帳號或用分享連結開啟再試。"
+      :m==="no_ai_key"?"AI 尚未設定：後端還沒設定 Gemini 金鑰，請先完成設定。"
+      :m==="no_suggestions"?"AI 沒有排出新行程（可能空檔太少），按「再試一次」換一批。"
+      :(m.includes("gemini_http_503")||m.includes("gemini_http_429"))?"AI 現在忙碌中，等一下按「再試一次」。"
+      :"推薦失敗（網路或 AI 問題），按「再試一次」重試。";
+    renderAiItin();
+  }
+}
+function renderAiItin(){
+  const st=aiItinState,t=trip();
+  if(st.error||!st.list){
+    openModal(`<h2>🤖 AI 推薦行程</h2>
+     <p class="muted" style="color:var(--coral);font-weight:700">${esc(st.error||"AI 沒有給出推薦，再試一次。")}</p>
+     ${st.limit?`<div class="actions"><button class="primary" onclick="openSettings()">去註冊/登入帳號</button></div>`:""}
+     <div class="actions"><button onclick="closeModal()">取消</button>
+     <button class="primary" onclick="runAiItin()">再試一次</button></div>`);
+    return;
+  }
+  if(!st.list.length){
+    openModal(`<h2>🤖 AI 推薦行程</h2>
+     <p class="muted">AI 推薦的都已經在你的行程裡了，沒有新的可以加。</p>
+     <div class="actions"><button onclick="closeModal()">取消</button>
+     <button class="primary" onclick="runAiItin()">再推薦一次</button></div>`);
+    return;
+  }
+  let lastDate="",rows="";
+  st.list.forEach((it,i)=>{
+    if(it.date!==lastDate){lastDate=it.date;
+      rows+=`<div class="chip-label" style="margin-top:10px">📅 ${esc(fmtDay(it.date))}</div>`;}
+    rows+=`
+   <label class="souv" style="cursor:pointer">
+    <input type="checkbox" ${st.checked[i]?"checked":""} onchange="aiItinState.checked[${i}]=this.checked">
+    <span class="grow"><b>${esc(it.time||"--:--")} ${esc(it.title)}</b>${it.place?`<span class="badge sky">${esc(it.place)}</span>`:""}
+    ${it.note?`<span class="souv-note">${esc(it.note)}</span>`:""}</span>
+   </label>`;
+  });
+  openModal(`<h2>🤖 AI 推薦行程</h2>
+   <p class="muted">依「${esc((t&&(t.dest||t.name))||"")}」天數安排，已避開你既有的規劃。取消勾選不想去的，加入後都能再編輯。</p>
+   <div class="card">${rows}</div>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="addAiItin()">加入勾選的</button></div>
+   <div class="actions"><button onclick="runAiItin()">換一批推薦</button></div>`);
+}
+function addAiItin(){
+  const t=trip(),st=aiItinState;if(!t||!st.list)return;
+  const existing=new Set((t.items||[]).map(i=>String(i.title||"").trim()));
+  let added=0;
+  st.list.forEach((it,i)=>{
+    if(!st.checked[i]||existing.has(String(it.title).trim()))return;
+    t.items.push({id:uid(),date:it.date,time:it.time||"",title:it.title,
+      place:it.place||"",note:it.note||"",pending:false});
+    existing.add(String(it.title).trim());added++;
+  });
+  closeModal();save();render();
+  if(!added)alert("沒有勾選任何一項，或勾選的都已經在行程裡了。");
 }
 function fabAction(){
   const t=trip();

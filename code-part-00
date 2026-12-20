@@ -61,10 +61,10 @@
  *      資料分塊存在工作表 tripAccountData（username|chunk1|chunk2...，
  *      每塊 40000 字元，與 ledgerData 相同）。註冊/登入直接用
  *      ledgerRegister / ledgerLogin，與記帳 app 同一組帳號。
- *   uploadPhoto/ocrPhoto/translate/askAi/importItinerary/recommendSouvenirs 接受 master 鑰匙、
+ *   uploadPhoto/ocrPhoto/translate/askAi/importItinerary/recommendSouvenirs/recommendItinerary 接受 master 鑰匙、
  *   任一趟的 shareKey、或帳號+token，任一通過即可（無限次）。
  *   本機模式訪客（無鑰匙無帳號）帶 anonId 也能用 AI，有限次：
- *   importItinerary 每天 3 次、askAi/ocrPhoto/translate/recommendSouvenirs 合計每天 10 次
+ *   importItinerary 每天 3 次、askAi/ocrPhoto/translate/recommendSouvenirs/recommendItinerary 合計每天 10 次
  *   （Asia/Taipei 日期），超限回 anon_limit。uploadPhoto 不開放匿名
  *   （不耗 Gemini，但會占 Drive 空間）。這是防濫用不是嚴格安全：
  *   清 localStorage 換 anonId 可重置計數。

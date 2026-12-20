@@ -1,3 +1,85 @@
+    var result = [];
+    r.items.slice(0, 80).forEach(function (it) {
+      if (!it || !String(it.title || '').trim()) return;
+      var date = String(it.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < start || date > end) return;
+      var title = String(it.title).trim().slice(0, 80);
+      if (seen[title]) return;
+      seen[title] = true;
+      var time = String(it.time || '').slice(0, 5);
+      if (!/^\d{2}:\d{2}$/.test(time)) time = '';
+      result.push({
+        date: date, time: time, title: title,
+        place: String(it.place || '').trim().slice(0, 60),
+        note: String(it.note || '').trim().slice(0, 300)
+      });
+    });
+    result.sort(function (x, y) {
+      return (x.date + x.time) < (y.date + y.time) ? -1 : 1;
+    });
+    if (!result.length) return jsonOut_({ ok: false, error: 'no_suggestions' });
+    return jsonOut_({ ok: true, items: result });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: 'gemini_failed' });
+  }
+}
+
+/* ================= 記帳多使用者（帳號＋密碼） =================
+ * 與旅程同步共用同一個試算表，但資料完全分開：
+ *   工作表 ledgerUsers：username | salt | hash | tokenHash | createdAt |
+ *                       disabled | role | failCount | lockedUntil
+ *                       密碼只存 SHA-256(salt+password)；登入 token 只存其
+ *                       SHA-256（可多裝置，逗號分隔保留最近 5 個）。
+ *   工作表 ledgerData ：username | jsonChunk1 | jsonChunk2 | ...
+ *                       每位使用者一列，帳本 JSON 以 40000 字元分塊存
+ *                       B 欄起（避開單一儲存格 5 萬字元上限）。
+ * 這些 action 不需要 ACCESS_KEY，改以帳號密碼或帳號+token 驗證：
+ *   ledgerRegister {username,password}
+ *       開放任何人自由註冊，不需管理者核准。唯一管理者是帳號
+ *       scott790502（role=admin），其他人一律 role=user。
+ *       回 {ok,username,token,role}
+ *   ledgerLogin {username,password} → {ok,username,token,role}
+ *       帳號不存在/密碼錯/已停用一律回 {ok:false,error:'bad_login'}；
+ *       連續失敗 10 次鎖定 10 分鐘。
+ *   ledgerGet {username,token} → {ok,ledger}
+ *       管理者 scott790502 帳本為空時，自動繼承舊共用資料的
+ *       data.ledger（v1 單人版資料）並寫入自己的 ledgerData 列。
+ *   ledgerSave {username,token,ledger} → {ok,savedAt}（上限約 2MB）
+ *   ledgerChangePassword {username,token,oldPassword,newPassword}
+ *       → {ok,token}（舊 token 全部失效）
+ *   ledgerAdminList {username,token}（僅 scott790502）→ {ok,users:[...]}（不含雜湊）
+ *   ledgerAdminReset {username,token,target,newPassword}（僅 scott790502）
+ *   ledgerAdminDisable {username,token,target,disabled}（僅 scott790502，不可停用自己）
+ * ocrPhoto / uploadPhoto 除了 ACCESS_KEY，也接受記帳帳號+token。
+ */
+
+var LEDGER_USERS_SHEET = 'ledgerUsers';
+var LEDGER_DATA_SHEET = 'ledgerData';
+var TRIP_ACCOUNT_SHEET = 'tripAccountData'; // 帳號模式旅程（分塊格式同 ledgerData）
+var LEDGER_CHUNK = 40000;
+var LEDGER_MAX_JSON = 2000000;
+var LEDGER_ADMIN_USERNAME = 'scott790502'; // 唯一管理者，其他帳號不可管理他人
+function ledgerRole_(username) {
+  return username === LEDGER_ADMIN_USERNAME ? 'admin' : 'user';
+}
+
+function getOrCreateSheet_(name) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  return sheet;
+}
+
+function sha256Hex_(text) {
+  var bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
+  var out = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
+    out += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return out;
+}
 
 function constEq_(a, b) {
   a = String(a || ''); b = String(b || '');
@@ -66,85 +148,3 @@ function ledgerAuth_(username, token) {
   var user = findLedgerUser_(readLedgerUsers_(), username);
   if (!user || user.disabled || !user.tokenHash) return null;
   var given = sha256Hex_(String(token));
-  var hashes = user.tokenHash.split(',');
-  for (var i = 0; i < hashes.length; i++) {
-    if (constEq_(given, hashes[i])) return user;
-  }
-  return null;
-}
-
-function validUsername_(u) {
-  return /^[\w\u4e00-\u9fff]{2,20}$/.test(String(u || ''));
-}
-function validPassword_(p) {
-  p = String(p || '');
-  return p.length >= 6 && p.length <= 100;
-}
-
-function ledgerRegister_(payload) {
-  var username = String(payload.username || '').trim();
-  var password = String(payload.password || '');
-  if (!validUsername_(username)) return jsonOut_({ ok: false, error: 'invalid_username' });
-  if (!validPassword_(password)) return jsonOut_({ ok: false, error: 'weak_password' });
-  var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    var users = readLedgerUsers_();
-    var role = ledgerRole_(username); // 開放註冊；只有 scott790502 是管理者
-    if (findLedgerUser_(users, username)) {
-      return jsonOut_({ ok: false, error: 'username_taken' });
-    }
-    var salt = Utilities.getUuid().replace(/-/g, '');
-    var sheet = getOrCreateSheet_(LEDGER_USERS_SHEET);
-    sheet.appendRow([username, salt, sha256Hex_(salt + password), '',
-      new Date().toISOString(), false, role, 0, 0]);
-    var user = findLedgerUser_(readLedgerUsers_(), username);
-    var token = issueToken_(user);
-    return jsonOut_({ ok: true, username: username, token: token, role: role });
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function ledgerLogin_(payload) {
-  var username = String(payload.username || '').trim();
-  var password = String(payload.password || '');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    var user = findLedgerUser_(readLedgerUsers_(), username);
-    var now = Date.now();
-    if (!user || user.disabled || user.lockedUntil > now ||
-        !constEq_(sha256Hex_(user.salt + password), user.hash)) {
-      if (user && !user.disabled && user.lockedUntil <= now) {
-        var fails = user.failCount + 1;
-        if (fails >= 10) {
-          setUserCell_(user, 8, 0);
-          setUserCell_(user, 9, now + 10 * 60 * 1000); // 鎖 10 分鐘
-        } else {
-          setUserCell_(user, 8, fails);
-        }
-      }
-      return jsonOut_({ ok: false, error: 'bad_login' });
-    }
-    if (user.failCount || user.lockedUntil) {
-      setUserCell_(user, 8, 0);
-      setUserCell_(user, 9, 0);
-    }
-    var token = issueToken_(user);
-    return jsonOut_({ ok: true, username: user.username, token: token, role: ledgerRole_(user.username) });
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-/** 讀某工作表裡某使用者的分塊 JSON 物件；無資料回 null。 */
-function readChunkedData_(sheetName, username) {
-  var sheet = getOrCreateSheet_(sheetName);
-  var lastRow = sheet.getLastRow(), lastCol = sheet.getLastColumn();
-  if (lastRow < 1 || lastCol < 2) return null;
-  var names = sheet.getRange(1, 1, lastRow, 1).getValues();
-  for (var i = 0; i < names.length; i++) {
-    if (String(names[i][0]) === username) {
-      var chunks = sheet.getRange(i + 1, 2, 1, lastCol - 1).getValues()[0];
-      var text = chunks.map(function (c) { return String(c || ''); }).join('');
