@@ -932,7 +932,6 @@ function itemsHtml(t){
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])} <span style="font-size:14px;opacity:.85">✎</span></div></div></div>`;
   h+=weatherHtml(t,view.day);
   h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button></div>`;
-  h+=`<button class="primary" style="width:100%;margin-bottom:12px" onclick="openAiItin()">🤖 AI 推薦行程（依天數安排、填補空檔）</button>`;
   const list=t.items.filter(i=>i.date===view.day).slice().sort(byTime);
   const pending=list.filter(isPendingItem);
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
@@ -978,7 +977,6 @@ function souvHtml(t){
     <div class="glass"><div class="kicker">紀念品清單</div><div class="big">買好買滿，別漏掉</div></div></div>`;
   h+=t.warn?`<div class="warn">${esc(t.warn)}</div>`:"";
   h+=`<div class="card"><b>購買進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div></div>`;
-  h+=`<button class="primary" style="width:100%;margin-bottom:12px" onclick="openAiSouv()">🤖 AI 推薦紀念品</button>`;
   h+=souvIdeasHtml(t);
   const groups={};
   t.souvenirs.forEach(s=>{(groups[s.place]=groups[s.place]||[]).push(s);});
@@ -2831,7 +2829,7 @@ function renderTripCal(){
 function editTrip(id){
   const t=id?state.trips.find(x=>x.id===id):{name:"",dest:"",start:localIso(),end:localIso()};
   tripRange={start:t.start,end:t.end,month:t.start.slice(0,7),open:true};
-  openModal(`<h2>${id?"編輯":"新增"}旅程</h2>${id?"":`<button class="primary" style="width:100%" onclick="openAiImport(false)">🤖 AI 匯入行程（貼文字或照片）</button>`}
+  openModal(`<h2>${id?"編輯":"新增"}旅程</h2>${id?"":`<button class="primary" style="width:100%" onclick="openAiImport(false)">🤖 AI 匯入行程（貼文字或照片）</button><button class="primary" style="width:100%;margin-top:8px" onclick="aiRecommendNewTrip()">🤖 AI 推薦行程（填好目的地與日期後點）</button>`}
    <label>旅程名稱</label><input id="f_name" value="${esc(t.name)}" placeholder="例：東京五日遊">
    <label>目的地（填城市或國家名會自動推薦景點與特有紀念品，如：曼谷/東京/大阪/首爾/香港/新加坡/加拿大）</label><input id="f_dest" value="${esc(t.dest)}">
    <label>旅程日期</label>
@@ -2841,6 +2839,13 @@ function editTrip(id){
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveTrip('${id||""}')">儲存</button></div>`);
   renderTripCal();
+}
+function aiRecommendNewTrip(){
+  const name=val("f_name"),dest=val("f_dest"),start=val("f_start"),end=val("f_end");
+  if(!dest&&!name){alert("先填目的地（或旅程名稱），AI 才知道要推薦哪裡");return;}
+  if(!start||!end||end<start){alert("請先在月曆選好開始與結束日期");tripRange.open=true;renderTripCal();return;}
+  const t={id:uid(),name:name||dest+"之旅",dest:dest||name,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],packing:defaultPacking({dest,name}),aiChat:[],warn:""};
+  state.trips.push(t);view.tripId=t.id;view.tab="items";view.day=start;save();render();openAiItin();
 }
 function saveTrip(id){
   const name=val("f_name"),dest=val("f_dest"),start=val("f_start"),end=val("f_end");
@@ -2858,7 +2863,7 @@ function delTrip(id){
 function editItem(id){
   const t=trip();const i=id?t.items.find(x=>x.id===id):{date:view.day,time:"",title:"",place:"",note:""};
   const city=Object.keys(SPOTS).find(c=>t.dest.includes(c));
-  openModal(`<h2>${id?"編輯":"新增"}行程</h2>${id?"":`<button class="primary" style="width:100%" onclick="openAiImport(true)">🤖 AI 匯入行程（貼文字或照片）</button>`}
+  openModal(`<h2>${id?"編輯":"新增"}行程</h2>${id?"":`<button class="primary" style="width:100%" onclick="openAiImport(true)">🤖 AI 匯入行程（貼文字或照片）</button><button class="primary" style="width:100%;margin-top:8px" onclick="openAiItin()">🤖 AI 推薦行程（依天數安排、填補空檔）</button>`}
    <div class="grid2"><div><label>日期</label><input id="f_date" type="date" value="${i.date}"></div>
    <div><label>時間</label><input id="f_time" type="time" value="${esc(i.time)}"></div></div>
    <label>標題</label><input id="f_title" value="${esc(i.title)}" placeholder="例：大皇宮" oninput="recFilter(this.value)">
@@ -2911,7 +2916,7 @@ function addSouv(){
      (pending.length?`<div class="chip-label">✦ ${esc(entry.city)}特有紀念品（點一下帶入名稱與場所）</div>
      <div class="chip-row">${pending.map(({idea,idx})=>`<button type="button" class="chip" onclick="fillSouvIdea(${idx})">${esc(idea[0])}</button>`).join("")}</div>`:"");
   }
-  openModal(`<h2>新增紀念品</h2>
+  openModal(`<h2>新增紀念品</h2><button class="primary" style="width:100%" onclick="openAiSouv()">🤖 AI 推薦紀念品</button>
    ${photoFieldHtml("souv","拍照/上傳照片辨識品名")}
    <label>名稱</label><input id="f_name" placeholder="例：芒果乾">
    <label>購買場所（分組）</label><input id="f_place" placeholder="例：Big C">
