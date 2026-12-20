@@ -1,3 +1,92 @@
+    return jsonOut_({ ok: false, error: '不支援的圖片格式' });
+  }
+  var b64 = String(payload.data || '');
+  if (!b64 || b64.length > 8 * 1024 * 1024) { // 前端送壓縮圖，正常遠小於此
+    return jsonOut_({ ok: false, error: '照片太大或沒有資料' });
+  }
+  var kind = payload.kind === 'souvenir' ? 'souvenir' : 'expense';
+  /* 記帳 app 傳入使用者自己的支出分類清單，逐項判斷分類用 */
+  var cats = [];
+  if (Array.isArray(payload.categories)) {
+    cats = payload.categories.map(function (c) { return String(c || '').trim().slice(0, 30); })
+      .filter(function (c) { return c; }).slice(0, 60);
+  }
+  var dest = String(payload.dest || '').trim().slice(0, 50);
+  var destHint = dest ? '（旅行目的地：' + dest + '）' : '';
+
+  var prompt = kind === 'expense'
+    ? '辨識這張收據照片' + destHint + '，只回傳 JSON，不要解釋、不要 markdown 圍欄，格式：' +
+      '{"items":[{"name":"品名(翻成繁體中文)","original":"原文品名","amount":數字' +
+      (cats.length ? ',"category":"分類"' : '') + '}],' +
+      '"total":總額數字或null,"currency":"THB/TWD/USD等幣別代碼","store":"店名"}。' +
+      '逐項列出購買品項與各自金額；排除小計、稅金、現金、找零、折扣、會員點數等非品項行，' +
+      '服務費保留為品項。數量大於1時品名後加 ×數量，金額填該項總價。' +
+      (cats.length
+        ? '每一項都要個別判斷分類 category，只能從以下分類清單選一個、原文照抄：' +
+          cats.join('、') + '。同一家店買的東西不一定同分類，逐項依品項本身判斷' +
+          '（例如超商的咖啡是飲料、衛生紙是生活用品、便當是餐飲）；' +
+          '服務費跟著主要消費的分類。判斷不出來就選「其他」（清單裡有才選）。'
+        : '') +
+      '看不清楚的品項不要猜，寧可少列。'
+    : '辨識這張商品照片' + destHint + '，只回傳 JSON，不要解釋、不要 markdown 圍欄，格式：' +
+      '{"name":"品名(翻成繁體中文)","original":"原文品名"}。' +
+      '品牌名保留原文並加上中文說明。看不出品名時 name 與 original 都回空字串。';
+
+  try {
+    var res = geminiFetch_([
+      { text: prompt },
+      { inlineData: { mimeType: mime, data: b64 } }
+    ]);
+    if (res.error) return jsonOut_({ ok: false, error: res.error });
+    var text = res.text;
+    if (!text) return jsonOut_({ ok: false, error: 'gemini_empty' });
+    /* 去掉 ```json 圍欄，再擷取第一個 { 到最後一個 } 解析 */
+    text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    var start = text.indexOf('{'), end = text.lastIndexOf('}');
+    if (start < 0 || end <= start) return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    var result = JSON.parse(text.slice(start, end + 1));
+    if (!result || typeof result !== 'object') {
+      return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    }
+    return jsonOut_({ ok: true, result: result });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: 'gemini_failed' });
+  }
+}
+
+
+/**
+ * AI 問答：驗證鑰匙後（由 doPost 先驗證）用 Gemini 回答問題，可附照片。
+ * 拍菜單問這是什麼、拍景點問介紹、拍商品問值不值得買都走這裡。
+ * 金鑰只存在指令碼屬性（GEMINI_KEY_2 優先、GEMINI_KEY 備援）；
+ * 兩把都未設定回 no_ai_key。
+ * 注意：不要加 generationConfig，此模型曾因此回 400。
+ */
+function askAi_(payload) {
+  if (!geminiKeys_().length) return jsonOut_({ ok: false, error: 'no_ai_key' });
+
+  var question = String(payload.question || '').trim().slice(0, 500);
+  var context = String(payload.context || '').trim().slice(0, 2000);
+  var b64 = String(payload.imageBase64 || payload.data || '');
+  if (!question && !b64) return jsonOut_({ ok: false, error: 'empty_question' });
+  if (!question) question = '這是什麼？請介紹照片裡的內容。';
+  if (b64.length > 8 * 1024 * 1024) { // 前端送壓縮圖，正常遠小於此
+    return jsonOut_({ ok: false, error: '照片太大' });
+  }
+  var mime = String(payload.mime || 'image/jpeg');
+  if (b64 && ['image/jpeg', 'image/png', 'image/webp'].indexOf(mime) < 0) {
+    return jsonOut_({ ok: false, error: '不支援的圖片格式' });
+  }
+
+  var prompt = '你是一位陪台灣旅客出國的旅行助手，一律用繁體中文回答，' +
+    '簡潔實用、條列清楚，不要用 markdown 表格。' +
+    (context ? '旅程背景：' + context + '。' : '') +
+    (b64 ? '請結合照片內容回答；照片是菜單就翻譯並推薦招牌菜，' +
+           '是商品就說明用途與值不值得買（價格看不到就明說），' +
+           '是景點/招牌/文件就介紹或翻譯重點。看不清楚的地方不要猜，明說看不清楚。' : '') +
+    '問題：' + question;
+
+  var parts = [{ text: prompt }];
   if (b64) parts.push({ inlineData: { mimeType: mime, data: b64 } });
 
   try {
@@ -42,6 +131,7 @@
 
 var LEDGER_USERS_SHEET = 'ledgerUsers';
 var LEDGER_DATA_SHEET = 'ledgerData';
+var TRIP_ACCOUNT_SHEET = 'tripAccountData'; // 帳號模式旅程（分塊格式同 ledgerData）
 var LEDGER_CHUNK = 40000;
 var LEDGER_MAX_JSON = 2000000;
 var LEDGER_ADMIN_USERNAME = 'scott790502'; // 唯一管理者，其他帳號不可管理他人
@@ -58,93 +148,3 @@ function getOrCreateSheet_(name) {
 
 function sha256Hex_(text) {
   var bytes = Utilities.computeDigest(
-    Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
-  var out = '';
-  for (var i = 0; i < bytes.length; i++) {
-    var b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
-    out += (b < 16 ? '0' : '') + b.toString(16);
-  }
-  return out;
-}
-
-function constEq_(a, b) {
-  a = String(a || ''); b = String(b || '');
-  if (!a || a.length !== b.length) return false;
-  var diff = 0;
-  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-function newToken_() {
-  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-}
-
-/** 讀全部使用者。回傳 [{row,username,salt,hash,tokenHash,createdAt,disabled,role,failCount,lockedUntil}] */
-function readLedgerUsers_() {
-  var sheet = getOrCreateSheet_(LEDGER_USERS_SHEET);
-  var last = sheet.getLastRow();
-  if (last < 1) return [];
-  var values = sheet.getRange(1, 1, last, 9).getValues();
-  var users = [];
-  for (var i = 0; i < values.length; i++) {
-    var v = values[i];
-    if (!String(v[0] || '').trim()) continue;
-    users.push({
-      row: i + 1,
-      username: String(v[0]),
-      salt: String(v[1] || ''),
-      hash: String(v[2] || ''),
-      tokenHash: String(v[3] || ''),
-      createdAt: v[4] ? new Date(v[4]).toISOString() : '',
-      disabled: v[5] === true || String(v[5]).toLowerCase() === 'true',
-      role: String(v[6] || 'user'),
-      failCount: Number(v[7]) || 0,
-      lockedUntil: Number(v[8]) || 0
-    });
-  }
-  return users;
-}
-
-function findLedgerUser_(users, username) {
-  username = String(username || '');
-  for (var i = 0; i < users.length; i++) {
-    if (users[i].username === username) return users[i];
-  }
-  return null;
-}
-
-function setUserCell_(user, col, value) {
-  getOrCreateSheet_(LEDGER_USERS_SHEET).getRange(user.row, col).setValue(value);
-}
-
-/** 發新 token 給使用者（保留最近 5 個裝置），回傳原始 token（只回這一次）。 */
-function issueToken_(user) {
-  var token = newToken_();
-  var hashes = user.tokenHash ? user.tokenHash.split(',').filter(Boolean) : [];
-  hashes.push(sha256Hex_(token));
-  while (hashes.length > 5) hashes.shift();
-  user.tokenHash = hashes.join(',');
-  setUserCell_(user, 4, user.tokenHash);
-  return token;
-}
-
-/** 以帳號+token 驗證；成功回使用者物件，失敗/停用回 null。 */
-function ledgerAuth_(username, token) {
-  if (!username || !token) return null;
-  var user = findLedgerUser_(readLedgerUsers_(), username);
-  if (!user || user.disabled || !user.tokenHash) return null;
-  var given = sha256Hex_(String(token));
-  var hashes = user.tokenHash.split(',');
-  for (var i = 0; i < hashes.length; i++) {
-    if (constEq_(given, hashes[i])) return user;
-  }
-  return null;
-}
-
-function validUsername_(u) {
-  return /^[\w\u4e00-\u9fff]{2,20}$/.test(String(u || ''));
-}
-function validPassword_(p) {
-  p = String(p || '');
-  return p.length >= 6 && p.length <= 100;
-}

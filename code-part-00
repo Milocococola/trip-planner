@@ -45,6 +45,24 @@
  * 部署：部署 > 新增部署作業 > 網頁應用程式
  *       執行身分：我；存取權：任何人
  * 改完程式碼要「部署 > 管理部署作業 > 編輯 > 新版本」才會生效。
+ *
+ * 折衷版隱私（增量，原 master 路徑不變）：
+ *   1. master 鑰匙（ACCESS_KEY）：GET 回全部 trips 並附 mode:"master"；
+ *      POST {key:master,data:{trips}} 整包儲存，與舊版完全相同。
+ *   2. 單趟分享鑰匙：旅程物件可帶 shareKey（前端產生，>=16 字元）。
+ *      GET ?k=<shareKey> 只回 {trips:[該趟],mode:"trip"}；
+ *      POST {key:<shareKey>,data:{trips:[...]}} 只合併 id 與 shareKey
+ *      都相符的那一趟回原容器，其餘旅程忽略，改不了別人的旅程。
+ *      查找範圍包含 master 資料與所有帳號的 tripAccountData，
+ *      所以帳號使用者的分享連結，訪客不用帳號也能開。
+ *   3. 帳號模式：沿用記帳帳號（ledgerUsers）。
+ *      tripAccountGet {username,token} → {ok,data:{trips:[...]},mode:"account"}
+ *      tripAccountSave {username,token,data:{trips:[...]}} → {ok,savedAt}
+ *      資料分塊存在工作表 tripAccountData（username|chunk1|chunk2...，
+ *      每塊 40000 字元，與 ledgerData 相同）。註冊/登入直接用
+ *      ledgerRegister / ledgerLogin，與記帳 app 同一組帳號。
+ *   uploadPhoto/ocrPhoto/translate/askAi 接受 master 鑰匙、
+ *   任一趟的 shareKey、或帳號+token，任一通過即可。
  */
 
 var SHEET_NAME = 'data';
@@ -76,75 +94,57 @@ function keyOk_(given) {
   return diff === 0;
 }
 
-/** 讀取全部資料：需要 ?k=<鑰匙>；尚無資料時回傳空 trips */
-function doGet(e) {
-  if (!keyOk_(e && e.parameter && e.parameter.k)) {
-    return jsonOut_({ ok: false, error: 'unauthorized' });
+/** 讀 master 全部資料物件；無資料/壞 JSON 回 null。呼叫端需持鎖或可接受競態。 */
+function readMasterData_() {
+  var raw = getSheet_().getRange(CELL).getValue();
+  if (!raw) return null;
+  try {
+    var data = JSON.parse(String(raw));
+    return (data && Array.isArray(data.trips)) ? data : null;
+  } catch (e) { return null; }
+}
+function writeMasterData_(data) {
+  getSheet_().getRange(CELL).setValue(JSON.stringify(data));
+}
+
+/**
+ * 以 shareKey 找單趟旅程：先找 master 資料，再找所有帳號的
+ * tripAccountData。回傳 {source:'master'|'account', username, data, trip}
+ * 或 null。shareKey 太短不受理，避免誤猜/誤撞。
+ */
+function findShareTrip_(key) {
+  key = String(key || '');
+  if (key.length < 16) return null;
+  var master = readMasterData_();
+  var found = master ? matchShareTrip_(master, key) : null;
+  if (found) return { source: 'master', username: '', data: master, trip: found };
+  var rows = readAllChunkedData_(TRIP_ACCOUNT_SHEET);
+  for (var i = 0; i < rows.length; i++) {
+    if (!rows[i].data || !Array.isArray(rows[i].data.trips)) continue;
+    found = matchShareTrip_(rows[i].data, key);
+    if (found) {
+      return { source: 'account', username: rows[i].username, data: rows[i].data, trip: found };
+    }
   }
+  return null;
+}
+function matchShareTrip_(data, key) {
+  for (var i = 0; i < data.trips.length; i++) {
+    var t = data.trips[i];
+    if (t && t.shareKey && constEq_(String(t.shareKey), key)) return t;
+  }
+  return null;
+}
+
+/**
+ * 讀取：master 鑰匙回全部（附 mode:"master"，舊前端忽略多餘欄位）；
+ * shareKey 只回那一趟（mode:"trip"）；都不符回 unauthorized。
+ */
+function doGet(e) {
+  var key = e && e.parameter && e.parameter.k;
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    var raw = getSheet_().getRange(CELL).getValue();
-    if (!raw) return jsonOut_({ trips: [] });
-    // 直接回傳儲存的 JSON 文字
-    return ContentService
-      .createTextOutput(String(raw))
-      .setMimeType(ContentService.MimeType.JSON);
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-var PHOTO_FOLDER = '旅程規劃照片';
-
-/** 照片上傳：驗證鑰匙後存到 Drive 資料夾，設為知道連結的人可檢視，回傳縮圖 URL */
-function uploadPhoto_(payload) {
-  var mime = String(payload.mime || 'image/jpeg');
-  if (['image/jpeg', 'image/png', 'image/webp'].indexOf(mime) < 0) {
-    return jsonOut_({ ok: false, error: '不支援的圖片格式' });
-  }
-  var b64 = String(payload.data || '');
-  if (!b64 || b64.length > 8 * 1024 * 1024) { // base64 上限約 8MB（前端已壓縮，正常遠小於此）
-    return jsonOut_({ ok: false, error: '照片太大或沒有資料' });
-  }
-  var name = String(payload.name || 'photo.jpg').replace(/[^\w.\-]/g, '_').slice(0, 80);
-  var folders = DriveApp.getFoldersByName(PHOTO_FOLDER);
-  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(PHOTO_FOLDER);
-  var blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, name);
-  var file = folder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return jsonOut_({
-    ok: true,
-    id: file.getId(),
-    url: 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w800'
-  });
-}
-
-/**
- * Gemini 金鑰清單（優先順序）：GEMINI_KEY_2（另一個帳號，優先用他的額度）
- * → GEMINI_KEY（原帳號，備援）。任一把有設定就可用；都沒設定回空陣列。
- * 金鑰只存在指令碼屬性，不進前端原始碼。
- */
-function geminiKeys_() {
-  var props = PropertiesService.getScriptProperties();
-  var keys = [];
-  var key2 = String(props.getProperty('GEMINI_KEY_2') || '').trim();
-  var key1 = String(props.getProperty('GEMINI_KEY') || '').trim();
-  if (key2) keys.push(key2);
-  if (key1) keys.push(key1);
-  return keys;
-}
-
-/**
- * 共用 Gemini 呼叫：先用第一把金鑰，HTTP 429（額度滿）或 403（被拒）
- * 時自動改用下一把重試一次；其他錯誤不切換、照原樣回報。
- * 回傳 {status, data, text}（成功）或 {error:'no_ai_key'|'gemini_http_<status>'}。
- * 網路例外直接往外丟，由呼叫端 catch 成 gemini_failed（不切換金鑰）。
- * 注意：不要加 generationConfig，此模型曾因此回 400。
- */
-function geminiFetch_(parts) {
-  var keys = geminiKeys_();
-  if (!keys.length) return { error: 'no_ai_key' };
-  for (var i = 0; i < keys.length; i++) {
-    var response = UrlFetchApp.fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=' +
+    if (keyOk_(key)) {
+      var data = readMasterData_() || { trips: [] };
+      data.mode = 'master';
