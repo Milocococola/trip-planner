@@ -2699,9 +2699,8 @@ function accountLogout(){
   location.reload();
 }
 function openSettings(){
-  openModal(`<h2>同步設定</h2>
-   <p class="muted">用家人分享連結（網址後面有 #k=鑰匙）開啟就會自動同步，不用設定。鑰匙只存在分享連結和這台裝置，不在公開程式碼裡。部署方法見 README。</p>
-   <h2 style="margin-top:18px">帳號（選用）</h2>
+  openModal(`<h2>設定</h2>
+   <h2 style="margin-top:14px">帳號</h2>
    ${auth?`<p class="muted">目前登入：<b>${esc(auth.username)}</b>。帳號模式下，旅程只存在你的帳號裡，別人看不到；分享單趟旅程時用行程頁的「🔗 分享這趟」，對方不用帳號也只看得到那一趟。${hashKey?"<br><b>注意：這次是用分享連結開啟，同步走連結的鑰匙，帳號旅程不會顯示。</b>":""}</p>
    <div class="actions"><button onclick="accountLogout()">登出帳號</button></div>`
    :`<p class="muted">登入後旅程只屬於你的帳號，別人看不到，也能自己建立新旅程。與記帳工具（另一個 app）同一組帳號；還沒有帳號可直接註冊。不登入也能用家人分享連結（只看得到被分享的那一趟）。</p>
@@ -2715,13 +2714,15 @@ function openSettings(){
    <input id="f_share" value="${esc(familyShareLink())}" readonly onclick="this.select()">
    <div class="actions"><button onclick="copyFamilyLink()">複製分享連結</button>
    <button class="primary" onclick="shareFamilyLink()">傳給家人</button></div>
-   <p class="muted" id="share_result"></p>`:accessKey?"":`<p class="muted"><b>這台裝置還沒帶鑰匙，所以還沒同步。</b>把家人分享的完整連結貼到下面「存取鑰匙」欄位（整段連結也可以，會自動抓鑰匙），按「儲存並同步」就好。</p>`}
+   <p class="muted" id="share_result"></p>`:accessKey?"":""}
+   <details style="margin-top:18px"><summary style="font-weight:900;cursor:pointer;padding:10px 0">進階設定（一般使用者不用管）</summary>
+   <p class="muted">家人分享連結裡的鑰匙會自動帶入，不用手動填。只有連結遺失、或換裝置要手動貼上分享連結時才需要這裡。</p>
    <label>Apps Script Web App URL</label><input id="f_url" value="${esc(syncUrl)}" placeholder="https://script.google.com/macros/s/…/exec">
    <label>存取鑰匙（或貼上完整分享連結）</label><input id="f_key" value="${esc(accessKey)}" placeholder="貼上完整分享連結，或 #k= 後面的鑰匙" autocomplete="off">
-   <div class="actions"><button onclick="closeModal()">取消</button>
-   <button class="primary" onclick="saveSettings()">儲存並同步</button></div>
+   <div class="actions"><button class="primary" onclick="saveSettings()">儲存並同步</button></div>
    <div class="actions"><button onclick="testAiTranslate()">測試 AI 翻譯</button></div>
-   <p class="muted" id="ai_test_result"></p>
+   <p class="muted" id="ai_test_result"></p></details>
+   <div class="actions"><button onclick="closeModal()">關閉</button></div>
    <h2 style="margin-top:22px">加入主畫面</h2>
    <p class="muted">把旅程規劃放到手機主畫面，像 App 一樣點圖示開啟，離線也能看已同步的行程。<br>
    <b>先在要加入的那個瀏覽器用分享連結開過一次</b>（右上角顯示「已同步 ✓」）再加入主畫面；Safari、Chrome 和主畫面 App 的儲存是分開的，換一個開就要重新帶一次鑰匙。<br>
