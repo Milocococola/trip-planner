@@ -984,7 +984,7 @@ function souvHtml(t){
     h+=`<div class="group-title">${esc(g)}</div><div class="card">`+groups[g].map(s=>`
       <div class="souv"><input type="checkbox" ${s.bought?"checked":""} onchange="toggleSouv('${s.id}')">
       ${photoThumb(s.photo)}
-      <span class="grow ${s.bought?"done":""}">${esc(s.name)}${s.note?`<span class="souv-note">${esc(s.note)}</span>`:""}</span>
+      <span class="grow ${s.bought?"done":""}" onclick="editSouv('${s.id}')" style="cursor:pointer">${esc(s.name)}${s.note?`<span class="souv-note">${esc(s.note)}</span>`:""}</span><button class="icon" aria-label="編輯" onclick="editSouv('${s.id}')">✎</button>
       <button class="icon" aria-label="刪除" onclick="delSouv('${s.id}')">✕</button></div>`).join("")+`</div>`;
   }
   if(!total)h+=`<div class="empty">還沒有紀念品清單</div>`;
@@ -2945,6 +2945,25 @@ async function saveSouv(){
   const photo=await resolvePendingPhoto("souv");
   if(photo)item.photo=photo;
   trip().souvenirs.push(item);
+  closeModal();save();render();
+}
+function editSouv(id){
+  const s=trip().souvenirs.find(x=>x.id===id);if(!s)return;
+  pendingPhoto.souv=null;
+  openModal(`<h2>編輯紀念品</h2>
+   ${photoFieldHtml("souv","拍照/上傳照片辨識品名")}
+   <label>名稱</label><input id="f_name" value="${esc(s.name)}">
+   <label>購買場所（分組）</label><input id="f_place" value="${esc(s.place||"")}">
+   <label>備註</label><input id="f_note" value="${esc(s.note||"")}">
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="saveEditSouv('${id}')">儲存</button></div>`);
+}
+async function saveEditSouv(id){
+  const s=trip().souvenirs.find(x=>x.id===id);if(!s)return;
+  if(!val("f_name")){alert("請填名稱");return;}
+  s.name=val("f_name");s.place=val("f_place")||"其他";s.note=val("f_note");
+  const photo=await resolvePendingPhoto("souv");
+  if(photo)s.photo=photo;
   closeModal();save();render();
 }
 function toggleSouv(id){const s=trip().souvenirs.find(x=>x.id===id);s.bought=!s.bought;save();render();}
