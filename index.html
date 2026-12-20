@@ -780,7 +780,7 @@ function init(){
   }
   try{localStorage.setItem(LS_OWNER,ownerId());}catch(e){}
   if(!state||!Array.isArray(state.trips)){
-    state=(canSync()||auth)?{trips:[]}:seedData(); // 有身分時等雲端資料，不塞範例
+    state={trips:[]}; // 無身分不塞範例，避免看起來像別人的旅程
   }
   if(ensureData())saveLocal();
   if(syncMode==="trip"&&state.trips.length===1)view.tripId=state.trips[0].id;
@@ -841,7 +841,7 @@ function listHtml(){
     <div class="glass"><div class="kicker">✦ 行程・紀念品・分帳，一趟一本搞定</div>
     <div class="big">我的旅程</div><div class="small-line">下一趟，去哪裡？</div></div></div>
    <button class="create-btn" onclick="editTrip(null)">＋ 建立新旅程</button>`;
-  if(!state.trips.length)return h+`<div class="empty">還沒有旅程，點上方按鈕建立第一趟吧！</div>`;
+  if(!state.trips.length)return h+`<div class="empty">${(!canSync()&&!auth)?"歡迎使用旅程規劃！<br>點右上角 ⚙ 設定，註冊或登入帳號後就能建立自己的旅程，資料只屬於你。":"還沒有旅程，點下方按鈕建立第一趟吧！"}</div>`;
   return h+state.trips.map(t=>{const days=datesOf(t).length;return `
    <div class="card trip-card" onclick="openTrip('${t.id}')">
      <div class="trip-cover"><img src="${coverFor(t)}" alt="${esc(t.dest)}" loading="lazy">
