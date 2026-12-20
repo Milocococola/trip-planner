@@ -2715,13 +2715,7 @@ function openSettings(){
    <div class="actions"><button onclick="copyFamilyLink()">複製分享連結</button>
    <button class="primary" onclick="shareFamilyLink()">傳給家人</button></div>
    <p class="muted" id="share_result"></p>`:accessKey?"":""}
-   <details style="margin-top:18px"><summary style="font-weight:900;cursor:pointer;padding:10px 0">進階設定（一般使用者不用管）</summary>
-   <p class="muted">家人分享連結裡的鑰匙會自動帶入，不用手動填。只有連結遺失、或換裝置要手動貼上分享連結時才需要這裡。</p>
-   <label>Apps Script Web App URL</label><input id="f_url" value="${esc(syncUrl)}" placeholder="https://script.google.com/macros/s/…/exec">
-   <label>存取鑰匙（或貼上完整分享連結）</label><input id="f_key" value="${esc(accessKey)}" placeholder="貼上完整分享連結，或 #k= 後面的鑰匙" autocomplete="off">
-   <div class="actions"><button class="primary" onclick="saveSettings()">儲存並同步</button></div>
-   <div class="actions"><button onclick="testAiTranslate()">測試 AI 翻譯</button></div>
-   <p class="muted" id="ai_test_result"></p></details>
+
    <div class="actions"><button onclick="closeModal()">關閉</button></div>
    <h2 style="margin-top:22px">加入主畫面</h2>
    <p class="muted">把旅程規劃放到手機主畫面，像 App 一樣點圖示開啟，離線也能看已同步的行程。<br>
