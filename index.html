@@ -2391,7 +2391,7 @@ function backToHome(){
 async function importTripByKey(){
   const raw=(document.getElementById("f_import")||{}).value||"";const el=document.getElementById("import_result");
   const m=raw.match(/[#&]k=([^&\s]+)/);const key=m?decodeURIComponent(m[1]):raw.trim();
-  if(!key){if(el)el.textContent="請貼上分享連結或鑰匙。";return;}
+  if(!key){if(el)el.textContent="請貼上鑰匙。";return;}
   if(el)el.textContent="匯入中…";
   try{
     const r=await fetch(syncUrl+(syncUrl.includes("?")?"&":"?")+"k="+encodeURIComponent(key));
@@ -2402,7 +2402,7 @@ async function importTripByKey(){
     if(idx>=0)state.trips[idx]=t;else state.trips.push(t);
     save();closeModal();view.tripId=t.id;render();
     alert("已把「"+t.name+"」加入你的旅程列表，之後會跟原旅程同步。");
-  }catch(e){if(el)el.textContent="匯入失敗，連結或鑰匙不正確。";}
+  }catch(e){if(el)el.textContent="匯入失敗，鑰匙不正確。";}
 }
 function fabAction(){
   const t=trip();
@@ -2689,19 +2689,19 @@ async function shareThisTrip(){
   const t=trip();if(!t)return;
   if(!t.shareKey){t.shareKey=newShareKey();save();await pushRemote();}
   const link="https://milocococola.github.io/trip-planner/#k="+encodeURIComponent(t.shareKey);
-  window._shareLink=link;window._shareName=t.name;
+  window._shareLink=link;window._shareName=t.name;window._shareKey=t.shareKey;
   openModal(`<h2>🔗 分享這趟</h2>
    <p class="muted">這個連結只看得到「${esc(t.name)}」這一趟，對方不用註冊，點開就能看行程、也能一起編輯。</p>
-   <input id="f_sharelink" value="${esc(link)}" readonly onclick="this.select()">
+   <label>這趟旅程的鑰匙（匯出給對方匯入用）</label><input id="f_sharelink" value="${esc(t.shareKey)}" readonly onclick="this.select()">
    <div class="actions"><button onclick="closeModal()">取消</button>
-   <button class="primary" onclick="copyShareLink()">複製連結</button></div>
+   <button class="primary" onclick="copyShareLink()">複製鑰匙</button></div>
    <div class="actions"><button onclick="shareShareLink()">傳給家人（附說明）</button></div>
    <p class="muted" id="sharelink_result"></p>`);
 }
 async function copyShareLink(){
-  const link=window._shareLink||"";const el=document.getElementById("sharelink_result");
-  try{await navigator.clipboard.writeText(link);if(el)el.textContent="已複製連結（只有網址），可以直接貼到瀏覽器或傳給對方。";}
-  catch(e){const i=document.getElementById("f_sharelink");if(i){i.select();document.execCommand("copy");if(el)el.textContent="已複製連結。";}}
+  const link=window._shareKey||"";const el=document.getElementById("sharelink_result");
+  try{await navigator.clipboard.writeText(link);if(el)el.textContent="已複製鑰匙，對方在設定「匯入旅程」貼上就能加入。";}
+  catch(e){const i=document.getElementById("f_sharelink");if(i){i.select();document.execCommand("copy");if(el)el.textContent="已複製鑰匙。";}}
 }
 async function shareShareLink(){
   const link=window._shareLink||"",name=window._shareName||"旅程";
@@ -2748,8 +2748,8 @@ function openSettings(){
    <button class="primary" onclick="accountAuth('ledgerLogin')">登入</button></div>
    <p class="muted" id="acc_result"></p>`}
    <h2 style="margin-top:18px">匯入／匯出旅程</h2>
-   <p class="muted">匯出：到旅程頁按「🔗 分享這趟」複製連結給對方。匯入：把別人給的分享連結（或鑰匙）貼在下面，這趟旅程就會出現在你的主頁，並跟原旅程同步。</p>
-   <label>分享連結或鑰匙</label><input id="f_import" placeholder="貼上分享連結">
+   <p class="muted">匯出：到旅程頁按「🔗 分享這趟」複製鑰匙給對方。匯入：把別人給的鑰匙貼在下面，這趟旅程就會出現在你的主頁，並跟原旅程同步。</p>
+   <label>旅程鑰匙</label><input id="f_import" placeholder="貼上鑰匙">
    <div class="actions"><button class="primary" onclick="importTripByKey()">匯入這趟旅程</button></div>
    <p class="muted" id="import_result"></p>
    ${accessKey&&syncMode==="master"?`<h2 style="margin-top:18px">分享給家人（完整權限）</h2>
