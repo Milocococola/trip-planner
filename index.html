@@ -2657,10 +2657,22 @@ function addAiSouv(){
   if(!added)alert("沒有勾選任何一項，或勾選的都已經在清單裡了。");
 }
 /* ===== AI 推薦行程：依天數安排、填補既有規劃空檔，勾選後加入 ===== */
-let aiItinState={busy:false,error:"",limit:false,list:null,checked:{}};
+let aiItinState={busy:false,error:"",limit:false,list:null,checked:{},mustVisit:""};
 function openAiItin(){
   if(aiItinState.busy)return;
-  aiItinState={busy:false,error:"",limit:false,list:null,checked:{}};
+  const t=trip();if(!t)return;
+  const mustVisit=aiItinState.mustVisit||"";
+  aiItinState={busy:false,error:"",limit:false,list:null,checked:{},mustVisit};
+  openModal(`<h2>🤖 AI 推薦行程</h2>
+   <p class="muted">AI 會依「${esc(t.dest||t.name)}」${esc(t.start)} ～ ${esc(t.end)} 的天數安排行程，已有規劃的時段會避開、只填補空檔。有一定要去的地方先寫下來，AI 會一起排進去。</p>
+   <label>必去的點（可留空，一行一個或用、分隔）</label>
+   <textarea id="ai_must_visit" rows="4" placeholder="例：大皇宮、恰圖恰市集、想吃的餐廳">${esc(mustVisit)}</textarea>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="startAiItin()">開始 AI 規劃</button></div>`);
+}
+function startAiItin(){
+  const el=document.getElementById("ai_must_visit");
+  aiItinState.mustVisit=el?el.value.trim().slice(0,1000):"";
   runAiItin();
 }
 async function runAiItin(){
@@ -2672,7 +2684,7 @@ async function runAiItin(){
    <button class="primary" disabled>AI 安排中…</button></div>`);
   try{
     const body={...authFields(),action:"recommendItinerary",
-      dest:t.dest||"",tripName:t.name||"",start:t.start,end:t.end,
+      dest:t.dest||"",tripName:t.name||"",start:t.start,end:t.end,mustVisit:st.mustVisit||"",
       items:(t.items||[]).slice(0,120).map(i=>({date:i.date||"",time:i.time||"",title:String(i.title||"").slice(0,60),place:String(i.place||"").slice(0,60)}))};
     const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
     const res=await r.json();
@@ -2725,6 +2737,7 @@ function renderAiItin(){
   });
   openModal(`<h2>🤖 AI 推薦行程</h2>
    <p class="muted">依「${esc((t&&(t.dest||t.name))||"")}」天數安排，已避開你既有的規劃。取消勾選不想去的，加入後都能再編輯。</p>
+   ${st.mustVisit?`<p class="muted">⭐ 必去的點已排入：${esc(st.mustVisit)}</p>`:""}
    <div class="card">${rows}</div>
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="addAiItin()">加入勾選的</button></div>

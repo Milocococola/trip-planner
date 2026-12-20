@@ -103,6 +103,7 @@ function recommendItinerary_(payload) {
     return jsonOut_({ ok: false, error: 'empty_input' });
   }
   if (!dest && !tripName) return jsonOut_({ ok: false, error: 'empty_input' });
+  var mustVisit = String(payload.mustVisit || '').trim().slice(0, 1000);
   var items = Array.isArray(payload.items) ? payload.items.slice(0, 120) : [];
   var lines = items.map(function (it) {
     if (!it) return '';
@@ -130,6 +131,8 @@ function recommendItinerary_(payload) {
     '\n目的地：' + (dest || tripName) +
     (tripName ? '\n旅程名稱：' + tripName : '') +
     '\n旅程日期：' + start + ' ～ ' + end +
+    (mustVisit ? '\n必去的點（以下一定要全部排進去，已在已有行程裡的不要重複排；' +
+      '依地理位置與開放時間安排在最適合的日期時段，其餘空檔再填補其他推薦）：\n' + mustVisit : '') +
     (lines ? '\n已有行程（這些時段不要排、不要重複）：\n' + lines
            : '\n目前完全沒有行程，請完整安排每一天。');
   try {
@@ -145,6 +148,3 @@ function recommendItinerary_(payload) {
       return jsonOut_({ ok: false, error: 'gemini_bad_json' });
     }
     var seen = {};
-    items.forEach(function (it) {
-      if (it && it.title) seen[String(it.title).trim()] = true;
-    });

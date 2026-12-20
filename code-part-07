@@ -1,3 +1,6 @@
+    var disabled = payload.disabled === true;
+    setUserCell_(target, 6, disabled);
+    if (disabled) setUserCell_(target, 4, ''); // 停用即撤銷所有登入
     return jsonOut_({ ok: true, disabled: disabled });
   } finally {
     lock.releaseLock();

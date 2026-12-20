@@ -1,3 +1,6 @@
+    items.forEach(function (it) {
+      if (it && it.title) seen[String(it.title).trim()] = true;
+    });
     var result = [];
     r.items.slice(0, 80).forEach(function (it) {
       if (!it || !String(it.title || '').trim()) return;
@@ -145,6 +148,3 @@ function issueToken_(user) {
 /** 以帳號+token 驗證；成功回使用者物件，失敗/停用回 null。 */
 function ledgerAuth_(username, token) {
   if (!username || !token) return null;
-  var user = findLedgerUser_(readLedgerUsers_(), username);
-  if (!user || user.disabled || !user.tokenHash) return null;
-  var given = sha256Hex_(String(token));
