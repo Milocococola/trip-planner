@@ -1,3 +1,68 @@
+      return jsonOut_({ ok: false, error: 'bad_login' });
+    }
+    if (!validPassword_(payload.newPassword)) {
+      return jsonOut_({ ok: false, error: 'weak_password' });
+    }
+    var salt = Utilities.getUuid().replace(/-/g, '');
+    setUserCell_(user, 2, salt);
+    setUserCell_(user, 3, sha256Hex_(salt + String(payload.newPassword)));
+    user.tokenHash = '';
+    setUserCell_(user, 4, ''); // 舊 token 全部失效
+    var token = issueToken_(user);
+    return jsonOut_({ ok: true, token: token });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ledgerAdmin_(payload) {
+  var user = ledgerAuth_(payload.username, payload.token);
+  // 只有 scott790502 本人可管理其他帳號，不看試算表裡存的 role
+  if (!user || user.username !== LEDGER_ADMIN_USERNAME) return null;
+  return user;
+}
+
+function ledgerAdminList_(payload) {
+  if (!ledgerAdmin_(payload)) return jsonOut_({ ok: false, error: 'unauthorized' });
+  var users = readLedgerUsers_().map(function (u) {
+    return { username: u.username, role: ledgerRole_(u.username), disabled: u.disabled, createdAt: u.createdAt };
+  });
+  return jsonOut_({ ok: true, users: users });
+}
+
+function ledgerAdminReset_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (!ledgerAdmin_(payload)) return jsonOut_({ ok: false, error: 'unauthorized' });
+    if (!validPassword_(payload.newPassword)) {
+      return jsonOut_({ ok: false, error: 'weak_password' });
+    }
+    var target = findLedgerUser_(readLedgerUsers_(), String(payload.target || ''));
+    if (!target) return jsonOut_({ ok: false, error: 'no_such_user' });
+    var salt = Utilities.getUuid().replace(/-/g, '');
+    setUserCell_(target, 2, salt);
+    setUserCell_(target, 3, sha256Hex_(salt + String(payload.newPassword)));
+    setUserCell_(target, 4, ''); // 強制該使用者重新登入
+    setUserCell_(target, 8, 0);
+    setUserCell_(target, 9, 0);
+    return jsonOut_({ ok: true });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ledgerAdminDisable_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var admin = ledgerAdmin_(payload);
+    if (!admin) return jsonOut_({ ok: false, error: 'unauthorized' });
+    var target = findLedgerUser_(readLedgerUsers_(), String(payload.target || ''));
+    if (!target) return jsonOut_({ ok: false, error: 'no_such_user' });
+    if (target.username === admin.username) {
+      return jsonOut_({ ok: false, error: 'cannot_disable_self' });
+    }
     var disabled = payload.disabled === true;
     setUserCell_(target, 6, disabled);
     if (disabled) setUserCell_(target, 4, ''); // 停用即撤銷所有登入
@@ -69,40 +134,17 @@ function doPost(e) {
     /* 照片/AI 類：master/shareKey/帳號無限次；本機訪客帶 anonId 限次 */
     if (payload.action === 'uploadPhoto' || payload.action === 'ocrPhoto' ||
         payload.action === 'translate' || payload.action === 'askAi' ||
-        payload.action === 'importItinerary') {
+        payload.action === 'importItinerary' ||
+        payload.action === 'recommendSouvenirs') {
       var gateErr = anonAiGate_(payload);
       if (gateErr) return jsonOut_({ ok: false, error: gateErr });
       if (payload.action === 'uploadPhoto') return uploadPhoto_(payload);
       if (payload.action === 'ocrPhoto') return ocrPhoto_(payload);
       if (payload.action === 'translate') return translateWithGemini_(payload);
       if (payload.action === 'importItinerary') return importItinerary_(payload);
+      if (payload.action === 'recommendSouvenirs') return recommendSouvenirs_(payload);
       return askAi_(payload);
     }
     if (!keyOk_(payload.key) && !findShareTrip_(payload.key)) {
       return jsonOut_({ ok: false, error: 'unauthorized' });
     }
-    var data = payload.data;
-    if (!data || !Array.isArray(data.trips)) {
-      return jsonOut_({ ok: false, error: '格式錯誤：需要 {key, data:{trips:[...]}}' });
-    }
-    var lock = LockService.getScriptLock();
-    lock.waitLock(10000);
-    try {
-      if (keyOk_(payload.key)) {
-        /* master：整包儲存，與舊版完全相同（mode 是回應欄位，不存） */
-        delete data.mode;
-        writeMasterData_(data);
-      } else if (saveShareTrip_(payload.key, data)) {
-        /* shareKey：只合併那一趟回原容器，其餘旅程忽略 */
-        return jsonOut_({ ok: true, mode: 'trip', savedAt: new Date().toISOString() });
-      } else {
-        return jsonOut_({ ok: false, error: 'unauthorized' });
-      }
-    } finally {
-      lock.releaseLock();
-    }
-    return jsonOut_({ ok: true, savedAt: new Date().toISOString() });
-  } catch (err) {
-    return jsonOut_({ ok: false, error: String(err) });
-  }
-}

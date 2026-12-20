@@ -977,6 +977,7 @@ function souvHtml(t){
     <div class="glass"><div class="kicker">紀念品清單</div><div class="big">買好買滿，別漏掉</div></div></div>`;
   h+=t.warn?`<div class="warn">${esc(t.warn)}</div>`:"";
   h+=`<div class="card"><b>購買進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div></div>`;
+  h+=`<button class="primary" style="width:100%;margin-bottom:12px" onclick="openAiSouv()">🤖 AI 推薦紀念品</button>`;
   h+=souvIdeasHtml(t);
   const groups={};
   t.souvenirs.forEach(s=>{(groups[s.place]=groups[s.place]||[]).push(s);});
@@ -2572,6 +2573,89 @@ function confirmAiImport(){
     state.trips.push(nt);view.tripId=nt.id;view.tab="items";view.day=items[0].date;
   }
   importState.result=null;closeModal();save();render();
+}
+/* ===== AI 推薦紀念品：依目的地＋行程推薦，勾選後加入清單 ===== */
+let aiSouvState={busy:false,error:"",limit:false,list:null,checked:{}};
+function openAiSouv(){
+  if(aiSouvState.busy)return;
+  aiSouvState={busy:false,error:"",limit:false,list:null,checked:{}};
+  runAiSouv();
+}
+async function runAiSouv(){
+  const t=trip();if(!t)return;
+  const st=aiSouvState;st.busy=true;st.error="";st.limit=false;
+  openModal(`<h2>🤖 AI 推薦紀念品</h2>
+   <p class="muted">正在依「${esc(t.dest||t.name)}」和你的行程想必買清單…</p>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" disabled>AI 推薦中…</button></div>`);
+  try{
+    const body={...authFields(),action:"recommendSouvenirs",
+      dest:t.dest||"",tripName:t.name||"",
+      items:(t.items||[]).slice(0,60).map(i=>({date:i.date||"",title:String(i.title||"").slice(0,60),place:String(i.place||"").slice(0,60)})),
+      existing:(t.souvenirs||[]).slice(0,100).map(x=>String(x.name||"").slice(0,60))};
+    const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
+    const res=await r.json();
+    if(!res||res.ok!==true||!Array.isArray(res.suggestions)||!res.suggestions.length)
+      throw new Error((res&&res.error)||"failed");
+    st.list=res.suggestions.filter(sg=>sg&&sg.name&&!souvIdeaAdded(t,[sg.name]));
+    st.checked={};st.list.forEach((sg,i)=>{st.checked[i]=true;});
+    st.busy=false;renderAiSouv();
+  }catch(e){
+    st.busy=false;
+    const m=String(e.message||e);
+    st.limit=m==="anon_limit";
+    st.error=m==="anon_limit"?ANON_LIMIT_MSG+"註冊後按「再試一次」就能繼續。"
+      :m==="unauthorized"?"登入狀態失效，請重新登入帳號或用分享連結開啟再試。"
+      :m==="no_ai_key"?"AI 尚未設定：後端還沒設定 Gemini 金鑰，請先完成設定。"
+      :(m.includes("gemini_http_503")||m.includes("gemini_http_429"))?"AI 現在忙碌中，等一下按「再試一次」。"
+      :"推薦失敗（網路或 AI 問題），按「再試一次」重試。";
+    renderAiSouv();
+  }
+}
+function renderAiSouv(){
+  const st=aiSouvState,t=trip();
+  if(st.error||!st.list){
+    openModal(`<h2>🤖 AI 推薦紀念品</h2>
+     <p class="muted" style="color:var(--coral);font-weight:700">${esc(st.error||"AI 沒有給出推薦，再試一次。")}</p>
+     ${st.limit?`<div class="actions"><button class="primary" onclick="openSettings()">去註冊/登入帳號</button></div>`:""}
+     <div class="actions"><button onclick="closeModal()">取消</button>
+     <button class="primary" onclick="runAiSouv()">再試一次</button></div>`);
+    return;
+  }
+  if(!st.list.length){
+    openModal(`<h2>🤖 AI 推薦紀念品</h2>
+     <p class="muted">AI 推薦的都已經在你的清單裡了，沒有新的可以加。</p>
+     <div class="actions"><button onclick="closeModal()">取消</button>
+     <button class="primary" onclick="runAiSouv()">再推薦一次</button></div>`);
+    return;
+  }
+  const rows=st.list.map((sg,i)=>`
+   <label class="souv" style="cursor:pointer">
+    <input type="checkbox" ${st.checked[i]?"checked":""} onchange="aiSouvState.checked[${i}]=this.checked">
+    <span class="grow"><b>${esc(sg.name)}</b>${sg.price?`<span class="badge">${esc(sg.price)}</span>`:""}
+    <span class="souv-note">📍 ${esc(sg.place||"其他")}${sg.note?"・"+esc(sg.note):""}</span></span>
+   </label>`).join("");
+  openModal(`<h2>🤖 AI 推薦紀念品</h2>
+   <p class="muted">依「${esc((t&&(t.dest||t.name))||"")}」和行程推薦，取消勾選不想買的，價格為約略參考。</p>
+   <div class="card">${rows}</div>
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="addAiSouv()">加入勾選的</button></div>
+   <div class="actions"><button onclick="runAiSouv()">換一批推薦</button></div>`);
+}
+function addAiSouv(){
+  const t=trip(),st=aiSouvState;if(!t||!st.list)return;
+  let added=0;
+  st.list.forEach((sg,i)=>{
+    if(!st.checked[i]||souvIdeaAdded(t,[sg.name]))return;
+    const base=sg.place||"其他";
+    const existingPlace=[...new Set(t.souvenirs.map(x=>x.place))]
+      .find(p=>p.startsWith(base)||base.startsWith(p.replace(/（.*）$/,"")));
+    const note=[sg.price||"",sg.note||""].filter(Boolean).join("・");
+    t.souvenirs.push({id:uid(),name:sg.name,place:existingPlace||base,note,bought:false});
+    added++;
+  });
+  closeModal();save();render();
+  if(!added)alert("沒有勾選任何一項，或勾選的都已經在清單裡了。");
 }
 function fabAction(){
   const t=trip();

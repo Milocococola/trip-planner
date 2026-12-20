@@ -27,6 +27,71 @@
   }
 }
 
+/**
+ * AI 推薦紀念品：依目的地＋行程內容推薦必買清單，只回傳不寫入；
+ * 前端勾選確認後才加入紀念品清單。授權由 doPost 先驗證
+ * （master/shareKey/帳號無限次；本機訪客計入每天 10 次 AI 池）。
+ */
+function recommendSouvenirs_(payload) {
+  if (!geminiKeys_().length) return jsonOut_({ ok: false, error: 'no_ai_key' });
+  var dest = String(payload.dest || '').trim().slice(0, 60);
+  var tripName = String(payload.tripName || '').trim().slice(0, 60);
+  if (!dest && !tripName) return jsonOut_({ ok: false, error: 'empty_input' });
+  var items = Array.isArray(payload.items) ? payload.items.slice(0, 60) : [];
+  var lines = items.map(function (it) {
+    if (!it) return '';
+    return [String(it.date || '').slice(0, 10),
+            String(it.title || '').trim().slice(0, 60),
+            String(it.place || '').trim().slice(0, 60)]
+      .filter(Boolean).join(' ');
+  }).filter(Boolean).join('\n').slice(0, 4000);
+  var existing = (Array.isArray(payload.existing) ? payload.existing : [])
+    .slice(0, 100).map(function (n) {
+      return String(n || '').trim().slice(0, 60);
+    }).filter(Boolean).join('、').slice(0, 2000);
+  var prompt = '你是熟悉各國伴手禮的旅行助手。依目的地與行程，推薦 8-12 項' +
+    '值得買的紀念品/伴手禮，只回傳 JSON，不要解釋、不要 markdown 圍欄，格式：' +
+    '{"suggestions":[{"name":"品名","place":"在哪買","price":"約略價格（當地貨幣）",' +
+    '"note":"一句話說明為什麼值得買"}]}。' +
+    '規則：place 優先用行程中會去的地點/商場/市場名稱（讓旅客順路買），' +
+    '行程沒涵蓋的才寫當地常見購買地；price 用當地貨幣寫約略區間' +
+    '（例如「約 ฿120-180」「約 ¥1,000」），不確定就寫「價格不明」不要編造精確數字；' +
+    'note 一句話講特色或送禮對象；品名用繁體中文，專有名詞/品牌保留原文；' +
+    '避開需要冷藏、保存期太短或入境台灣受限的食品（肉製品不可帶回台灣），' +
+    '若推薦食品優先常溫可保存的；不要重複推薦清單已有的品項。' +
+    '\n目的地：' + (dest || tripName) +
+    (tripName ? '\n旅程名稱：' + tripName : '') +
+    (lines ? '\n行程：\n' + lines : '') +
+    (existing ? '\n清單已有（不要重複）：' + existing : '');
+  try {
+    var res = geminiFetch_([{ text: prompt }]);
+    if (res.error) return jsonOut_({ ok: false, error: res.error });
+    var out = res.text;
+    if (!out) return jsonOut_({ ok: false, error: 'gemini_empty' });
+    out = out.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    var a = out.indexOf('{'), b = out.lastIndexOf('}');
+    if (a < 0 || b <= a) return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    var r = JSON.parse(out.slice(a, b + 1));
+    if (!r || !Array.isArray(r.suggestions)) {
+      return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    }
+    var suggestions = [];
+    r.suggestions.slice(0, 12).forEach(function (sg) {
+      if (!sg || !String(sg.name || '').trim()) return;
+      suggestions.push({
+        name: String(sg.name).trim().slice(0, 80),
+        place: String(sg.place || '').trim().slice(0, 60) || '其他',
+        price: String(sg.price || '').trim().slice(0, 40),
+        note: String(sg.note || '').trim().slice(0, 200)
+      });
+    });
+    if (!suggestions.length) return jsonOut_({ ok: false, error: 'no_suggestions' });
+    return jsonOut_({ ok: true, suggestions: suggestions });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: 'gemini_failed' });
+  }
+}
+
 /* ================= 記帳多使用者（帳號＋密碼） =================
  * 與旅程同步共用同一個試算表，但資料完全分開：
  *   工作表 ledgerUsers：username | salt | hash | tokenHash | createdAt |
@@ -83,68 +148,3 @@ function sha256Hex_(text) {
   }
   return out;
 }
-
-function constEq_(a, b) {
-  a = String(a || ''); b = String(b || '');
-  if (!a || a.length !== b.length) return false;
-  var diff = 0;
-  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-function newToken_() {
-  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-}
-
-/** 讀全部使用者。回傳 [{row,username,salt,hash,tokenHash,createdAt,disabled,role,failCount,lockedUntil}] */
-function readLedgerUsers_() {
-  var sheet = getOrCreateSheet_(LEDGER_USERS_SHEET);
-  var last = sheet.getLastRow();
-  if (last < 1) return [];
-  var values = sheet.getRange(1, 1, last, 9).getValues();
-  var users = [];
-  for (var i = 0; i < values.length; i++) {
-    var v = values[i];
-    if (!String(v[0] || '').trim()) continue;
-    users.push({
-      row: i + 1,
-      username: String(v[0]),
-      salt: String(v[1] || ''),
-      hash: String(v[2] || ''),
-      tokenHash: String(v[3] || ''),
-      createdAt: v[4] ? new Date(v[4]).toISOString() : '',
-      disabled: v[5] === true || String(v[5]).toLowerCase() === 'true',
-      role: String(v[6] || 'user'),
-      failCount: Number(v[7]) || 0,
-      lockedUntil: Number(v[8]) || 0
-    });
-  }
-  return users;
-}
-
-function findLedgerUser_(users, username) {
-  username = String(username || '');
-  for (var i = 0; i < users.length; i++) {
-    if (users[i].username === username) return users[i];
-  }
-  return null;
-}
-
-function setUserCell_(user, col, value) {
-  getOrCreateSheet_(LEDGER_USERS_SHEET).getRange(user.row, col).setValue(value);
-}
-
-/** 發新 token 給使用者（保留最近 5 個裝置），回傳原始 token（只回這一次）。 */
-function issueToken_(user) {
-  var token = newToken_();
-  var hashes = user.tokenHash ? user.tokenHash.split(',').filter(Boolean) : [];
-  hashes.push(sha256Hex_(token));
-  while (hashes.length > 5) hashes.shift();
-  user.tokenHash = hashes.join(',');
-  setUserCell_(user, 4, user.tokenHash);
-  return token;
-}
-
-/** 以帳號+token 驗證；成功回使用者物件，失敗/停用回 null。 */
-function ledgerAuth_(username, token) {
-  if (!username || !token) return null;
