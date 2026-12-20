@@ -659,6 +659,7 @@ let accessKey=(location.hash.match(/[#&]k=([^&]+)/)||[])[1]||localStorage.getIte
 try{accessKey=decodeURIComponent(accessKey);}catch(e){}
 if(accessKey)localStorage.setItem(LS_KEY,accessKey);
 let view={tripId:null,tab:"items",day:null};
+try{const _v=JSON.parse(localStorage.getItem("tripPlannerView")||"null");if(_v&&typeof _v==="object")view={tripId:_v.tripId||null,tab:_v.tab||"items",day:_v.day||null};}catch(e){}
 let saveTimer=null;
 
 function setSync(mode,text){const b=$("#syncBadge");b.className="sync "+mode;b.textContent=text;}
@@ -775,6 +776,7 @@ const dayVisual=(t,date)=>{
 
 /* ---------- 畫面 ---------- */
 function render(){
+  try{localStorage.setItem("tripPlannerView",JSON.stringify(view));}catch(e){}
   const t=trip();
   $("#hdrTitle").textContent=t?t.name:"旅程規劃";
   $("#fab").style.display=(t&&view.tab!=="ai")?"":"none";
@@ -837,10 +839,10 @@ function itemsHtml(t){
   h+=weatherHtml(t,view.day);
   h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程給家人</button></div>`;
   const list=t.items.filter(i=>i.date===view.day).slice().sort(byTime);
-  const pending=list.filter(i=>/待訂|待預訂|未訂/.test(i.title+i.note));
+  const pending=list.filter(isPendingItem);
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
   if(!list.length)h+=`<div class="empty">這天還沒有行程，點右下角新增，或看看下方推薦景點</div>`;
-  h+=list.map((i,idx)=>{const isPending=/待訂|待預訂|未訂/.test(i.title+i.note);return `
+  h+=list.map((i,idx)=>{const isPending=isPendingItem(i);return `
    <div class="card"><div class="item">
      <div class="time">${esc(i.time||"--:--")}</div>
      <div class="grow"><div class="title" style="font-size:16px">${esc(i.title)}${isPending?`<span class="badge coral">待訂</span>`:""}${i.place?`<span class="badge sky">${esc(i.place)}</span>`:""}</div>
@@ -1876,6 +1878,7 @@ function placeQuery(place,t){
   return (place+(t.dest&&!place.includes(t.dest)?" "+t.dest:"")).trim();
 }
 const byTime=(a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99");
+const isPendingItem=i=>i.pending!==undefined?!!i.pending:/待訂|待預訂|未訂/.test(i.title+i.note);
 function dayPlaces(t,date){
   const out=[];
   t.items.filter(i=>i.date===date&&i.place).slice().sort(byTime).forEach(i=>{
@@ -2429,6 +2432,7 @@ function editItem(id){
    <label>標題</label><input id="f_title" value="${esc(i.title)}" placeholder="例：大皇宮" oninput="recFilter(this.value)">
    <label>地點</label><input id="f_place" value="${esc(i.place)}">
    <label>備註</label><textarea id="f_note">${esc(i.note)}</textarea>
+   <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:700"><input id="f_pending" type="checkbox" style="width:22px;height:22px" ${isPendingItem(i)?"checked":""}> 待訂（顯示待訂標籤和提醒）</label>
    ${city?`<div class="group-title">✦ ${city}景點推薦（點一下帶入）</div><div id="recList"></div>`:""}
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveItem('${id||""}')">儲存</button></div>`);
@@ -2446,7 +2450,7 @@ function recFilter(kw){
     <button class="small blue" onclick="document.getElementById('f_title').value='${esc(s[0])}';document.getElementById('f_place').value='${esc(s[2])}'">帶入</button></div>`).join("")||`<div class="muted">沒有符合的景點</div>`;
 }
 function saveItem(id){
-  const t=trip();const data={date:val("f_date"),time:val("f_time"),title:val("f_title"),place:val("f_place"),note:val("f_note")};
+  const t=trip();const data={date:val("f_date"),time:val("f_time"),title:val("f_title"),place:val("f_place"),note:val("f_note"),pending:document.getElementById("f_pending").checked};
   if(!data.title||!data.date){alert("請填標題與日期");return;}
   if(id)Object.assign(t.items.find(x=>x.id===id),data);
   else t.items.push({id:uid(),...data});
