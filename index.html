@@ -563,10 +563,10 @@ function souvIdeasHtml(t){
   const entry=souvIdeasFor(t);if(!entry)return "";
   const pending=entry.items.map((idea,idx)=>({idea,idx})).filter(x=>!souvIdeaAdded(t,x.idea));
   if(!pending.length)return "";
-  return `<div class="group-title">✦ ${esc(entry.city)}特有紀念品推薦</div><div class="card">`+
+  return `<details class="rec-fold"><summary class="group-title" style="cursor:pointer">✦ ${esc(entry.city)}特有紀念品推薦（${pending.length}）▾</summary><div class="card">`+
     pending.map(({idea,idx})=>`<div class="rec"><div class="grow"><b>${esc(idea[0])}</b><span class="badge">${esc(idea[1])}</span>
       <div class="muted">${esc(idea[2])}</div></div>
-      <button class="small primary" onclick="addSouvIdea(${idx})">＋ 加入</button></div>`).join("")+`</div>`;
+      <button class="small primary" onclick="addSouvIdea(${idx})">＋ 加入</button></div>`).join("")+`</div></details>`;
 }
 /* 一鍵把推薦品加入清單（場所若與既有分組相符就併入該分組） */
 function addSouvIdea(idx){
@@ -982,7 +982,6 @@ function souvHtml(t){
     <div class="glass"><div class="kicker">紀念品清單</div><div class="big">買好買滿，別漏掉</div></div></div>`;
   h+=t.warn?`<div class="warn">${esc(t.warn)}</div>`:"";
   h+=`<div class="card"><b>購買進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div></div>`;
-  h+=souvIdeasHtml(t);
   const groups={};
   t.souvenirs.forEach(s=>{(groups[s.place]=groups[s.place]||[]).push(s);});
   for(const g of Object.keys(groups)){
@@ -993,6 +992,7 @@ function souvHtml(t){
       <button class="icon" aria-label="刪除" onclick="delSouv('${s.id}')">✕</button></div>`).join("")+`</div>`;
   }
   if(!total)h+=`<div class="empty">還沒有紀念品清單</div>`;
+  h+=souvIdeasHtml(t);
   return h;
 }
 function splitHtml(t){
