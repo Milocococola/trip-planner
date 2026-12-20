@@ -97,7 +97,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-of
 textarea{min-height:68px}
 .modal-bg{position:fixed;inset:0;background:rgba(20,30,25,.5);z-index:60;display:none;align-items:flex-end;justify-content:center}
 .modal-bg.open{display:flex}
-.modal{background:var(--card);color:var(--ink);width:100%;max-width:768px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 18px 30px;box-shadow:var(--shadow)}
+.modal{background:var(--card);color:var(--ink);width:100%;max-width:768px;max-height:92vh;max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;border-radius:24px 24px 0 0;padding:20px 18px 30px;box-shadow:var(--shadow)}
 @media(min-width:640px){.modal-bg{align-items:center;padding:18px}.modal{border-radius:24px}}
 .modal h2{margin:0 0 6px;font-size:20px;font-weight:900}
 .actions{display:flex;gap:10px;margin-top:20px}
@@ -2339,7 +2339,7 @@ function saveDayTitle(){
   if(v)t.dayTitles[view.day]=v;else delete t.dayTitles[view.day];
   closeModal();save();render();
 }
-function openModal(html){$("#modalBox").innerHTML=html;$("#modalBg").classList.add("open");}
+function openModal(html){const b=$("#modalBox");b.innerHTML=html;$("#modalBg").classList.add("open");b.scrollTop=0;requestAnimationFrame(()=>{b.scrollTop=0;});}
 function closeModal(){$("#modalBg").classList.remove("open");}
 $("#modalBg").addEventListener("click",e=>{if(e.target.id==="modalBg")closeModal();});
 const val=id=>document.getElementById(id).value.trim();
@@ -2433,7 +2433,7 @@ function editItem(id){
    <label>地點</label><input id="f_place" value="${esc(i.place)}">
    <label>備註</label><textarea id="f_note">${esc(i.note)}</textarea>
    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:700"><input id="f_pending" type="checkbox" style="width:22px;height:22px" ${isPendingItem(i)?"checked":""}> 待訂（顯示待訂標籤和提醒）</label>
-   ${city?`<div class="group-title">✦ ${city}景點推薦（點一下帶入）</div><div id="recList"></div>`:""}
+   ${city?`<details style="margin-top:12px"><summary style="font-weight:900;cursor:pointer;padding:10px 0">✦ ${city}景點推薦（點開選，帶入標題）</summary><div id="recList"></div></details>`:""}
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="saveItem('${id||""}')">儲存</button></div>`);
   if(city)recFilter("");
