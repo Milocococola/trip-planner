@@ -2865,12 +2865,19 @@ async function shareThisTrip(){
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="copyShareLink()">複製連結</button></div>
    <div class="actions"><button onclick="shareShareLink()">傳給對方（附說明）</button></div>
+   <label>app 連結（不帶鑰匙，對方開自己的旅程）</label><input id="f_applink" value="https://milocococola.github.io/trip-planner/" readonly onclick="this.select()">
+   <div class="actions"><button onclick="copyAppLink()">複製 app 連結</button></div>
    <p class="muted" id="sharelink_result"></p>`);
 }
 async function copyShareLink(){
   const link=window._shareLink||"";const el=document.getElementById("sharelink_result");
   try{await navigator.clipboard.writeText(link);if(el)el.textContent="已複製連結（只有網址），可以直接貼到瀏覽器或傳給對方。";}
   catch(e){const i=document.getElementById("f_sharelink");if(i){i.select();document.execCommand("copy");if(el)el.textContent="已複製連結。";}}
+}
+async function copyAppLink(){
+  const el=document.getElementById("sharelink_result");
+  try{await navigator.clipboard.writeText("https://milocococola.github.io/trip-planner/");if(el)el.textContent="已複製 app 連結（不帶鑰匙），對方點開是自己的空白旅程。";}
+  catch(e){const i=document.getElementById("f_applink");if(i){i.select();document.execCommand("copy");if(el)el.textContent="已複製 app 連結。";}}
 }
 async function shareShareLink(){
   const link=window._shareLink||"",name=window._shareName||"旅程";
