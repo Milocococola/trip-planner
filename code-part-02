@@ -100,51 +100,51 @@ function askAi_(payload) {
   }
 }
 
-/* ================= 記帳多使用者（帳號＋密碼） =================
- * 與旅程同步共用同一個試算表，但資料完全分開：
- *   工作表 ledgerUsers：username | salt | hash | tokenHash | createdAt |
- *                       disabled | role | failCount | lockedUntil
- *                       密碼只存 SHA-256(salt+password)；登入 token 只存其
- *                       SHA-256（可多裝置，逗號分隔保留最近 5 個）。
- *   工作表 ledgerData ：username | jsonChunk1 | jsonChunk2 | ...
- *                       每位使用者一列，帳本 JSON 以 40000 字元分塊存
- *                       B 欄起（避開單一儲存格 5 萬字元上限）。
- * 這些 action 不需要 ACCESS_KEY，改以帳號密碼或帳號+token 驗證：
- *   ledgerRegister {username,password}
- *       開放任何人自由註冊，不需管理者核准。唯一管理者是帳號
- *       scott790502（role=admin），其他人一律 role=user。
- *       回 {ok,username,token,role}
- *   ledgerLogin {username,password} → {ok,username,token,role}
- *       帳號不存在/密碼錯/已停用一律回 {ok:false,error:'bad_login'}；
- *       連續失敗 10 次鎖定 10 分鐘。
- *   ledgerGet {username,token} → {ok,ledger}
- *       管理者 scott790502 帳本為空時，自動繼承舊共用資料的
- *       data.ledger（v1 單人版資料）並寫入自己的 ledgerData 列。
- *   ledgerSave {username,token,ledger} → {ok,savedAt}（上限約 2MB）
- *   ledgerChangePassword {username,token,oldPassword,newPassword}
- *       → {ok,token}（舊 token 全部失效）
- *   ledgerAdminList {username,token}（僅 scott790502）→ {ok,users:[...]}（不含雜湊）
- *   ledgerAdminReset {username,token,target,newPassword}（僅 scott790502）
- *   ledgerAdminDisable {username,token,target,disabled}（僅 scott790502，不可停用自己）
- * ocrPhoto / uploadPhoto 除了 ACCESS_KEY，也接受記帳帳號+token。
+
+/**
+ * AI 一鍵匯入行程：文字和/或圖片（行程表截圖）→ 結構化旅程 JSON。
+ * 只解析回傳、不寫入任何資料；前端預覽確認後才存。
+ * 授權由 doPost 先驗證（master/shareKey/帳號 token）。
  */
-
-var LEDGER_USERS_SHEET = 'ledgerUsers';
-var LEDGER_DATA_SHEET = 'ledgerData';
-var TRIP_ACCOUNT_SHEET = 'tripAccountData'; // 帳號模式旅程（分塊格式同 ledgerData）
-var LEDGER_CHUNK = 40000;
-var LEDGER_MAX_JSON = 2000000;
-var LEDGER_ADMIN_USERNAME = 'scott790502'; // 唯一管理者，其他帳號不可管理他人
-function ledgerRole_(username) {
-  return username === LEDGER_ADMIN_USERNAME ? 'admin' : 'user';
-}
-
-function getOrCreateSheet_(name) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(name);
-  if (!sheet) sheet = ss.insertSheet(name);
-  return sheet;
-}
-
-function sha256Hex_(text) {
-  var bytes = Utilities.computeDigest(
+function importItinerary_(payload) {
+  if (!geminiKeys_().length) return jsonOut_({ ok: false, error: 'no_ai_key' });
+  var text = String(payload.text || '').trim().slice(0, 8000);
+  var b64 = String(payload.imageBase64 || payload.data || '');
+  if (!text && !b64) return jsonOut_({ ok: false, error: 'empty_input' });
+  if (b64.length > 8 * 1024 * 1024) return jsonOut_({ ok: false, error: '照片太大' });
+  var mime = String(payload.mime || 'image/jpeg');
+  if (b64 && ['image/jpeg', 'image/png', 'image/webp'].indexOf(mime) < 0) {
+    return jsonOut_({ ok: false, error: '不支援的圖片格式' });
+  }
+  var today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  var prompt = '你是行程整理助手。把使用者提供的行程文字/圖片（可能是訂票資訊、行程表、截圖）' +
+    '整理成結構化 JSON，只回傳 JSON，不要解釋、不要 markdown 圍欄，格式：' +
+    '{"name":"旅程名稱","dest":"目的地城市或地區","start":"YYYY-MM-DD","end":"YYYY-MM-DD",' +
+    '"items":[{"date":"YYYY-MM-DD","time":"HH:MM","title":"行程標題","place":"地點名稱或地址","note":"備註"}]}。' +
+    '規則：今天是 ' + today + '；年份沒寫時用最近的未來年份（日期已過就用明年）；' +
+    '沒寫時間的項目 time 給 ""（不要編造）；place/note 沒寫給 ""；' +
+    '看不懂或不確定的不要編造，寧可少列；航班/住宿/訂位等有日期時間的資訊也要列成 items，' +
+    '重要編號（訂位代號、航班號）放 note；start/end 用 items 的最早/最晚日期，' +
+    'name 依目的地和內容取簡短名稱（例如「曼谷五日遊」）；dest 寫主要目的地；' +
+    '標題用繁體中文，專有名詞保留原文；items 依日期時間排序。' +
+    (text ? '\n\n行程文字：\n' + text : '');
+  var parts = [{ text: prompt }];
+  if (b64) parts.push({ inlineData: { mimeType: mime, data: b64 } });
+  try {
+    var res = geminiFetch_(parts);
+    if (res.error) return jsonOut_({ ok: false, error: res.error });
+    var out = res.text;
+    if (!out) return jsonOut_({ ok: false, error: 'gemini_empty' });
+    out = out.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    var a = out.indexOf('{'), b = out.lastIndexOf('}');
+    if (a < 0 || b <= a) return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    var r = JSON.parse(out.slice(a, b + 1));
+    if (!r || typeof r !== 'object' || !Array.isArray(r.items)) {
+      return jsonOut_({ ok: false, error: 'gemini_bad_json' });
+    }
+    var dateRe = /^\d{4}-\d{2}-\d{2}$/, timeRe = /^\d{2}:\d{2}$/;
+    var items = [];
+    r.items.slice(0, 200).forEach(function (it) {
+      if (!it || !dateRe.test(String(it.date || '')) || !String(it.title || '').trim()) return;
+      items.push({
+        date: String(it.date),

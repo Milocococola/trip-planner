@@ -179,6 +179,11 @@ textarea{min-height:68px}
 .nav-btn{display:inline-block;background:var(--soft);border:1px solid var(--line);color:var(--teal-dark);border-radius:999px;padding:6px 14px;min-height:36px;font-size:13px;font-weight:900;text-decoration:none}
 @media(prefers-color-scheme:dark){.nav-btn{color:var(--teal)}}
 .tool-row{display:flex;gap:8px;margin-bottom:12px}
+.ai-import-btn{width:100%;min-height:52px;font-size:17px;margin-bottom:12px}
+#import_text{min-height:150px;font-size:15px;line-height:1.6}
+.import-preview{max-height:46dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:10px 0}
+.import-preview .ip-day{font-weight:900;margin:12px 0 4px}
+.import-preview .ip-item{padding:6px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.5}
 .tool-row button{flex:1;min-height:38px;font-size:14px;padding:6px 4px;white-space:nowrap}
 #export_text{min-height:300px;font-size:14px;line-height:1.6}
 .map-embed{width:100%;height:320px;border:1px solid var(--line);border-radius:16px;margin:10px 0}
@@ -847,6 +852,7 @@ function listHtml(){
     <div class="glass"><div class="kicker">✦ 行程・紀念品・分帳，一趟一本搞定</div>
     <div class="big">我的旅程</div><div class="small-line">下一趟，去哪裡？</div></div></div>
 `;
+  h+=`<button class="primary ai-import-btn" onclick="openAiImport(false)">🤖 AI 匯入行程</button>`;
   if(!state.trips.length)return h+`<div class="empty">${(!canSync()&&!auth)?"歡迎使用旅程規劃！<br>點下方「＋ 新增旅程」，可以選本機使用（只存這支手機），或註冊帳號同步到雲端。":"還沒有旅程，點下方按鈕建立第一趟吧！"}</div>`;
   return h+state.trips.map(t=>{const days=datesOf(t).length;return `
    <div class="card trip-card" onclick="openTrip('${t.id}')">
@@ -895,7 +901,7 @@ function itemsHtml(t){
   h+=`<div class="day-banner" onclick="editDayTitle()" title="點一下改這天的大標題"><img src="${vis[0]}" alt="" loading="lazy">
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])} <span style="font-size:14px;opacity:.85">✎</span></div></div></div>`;
   h+=weatherHtml(t,view.day);
-  h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button></div>`;
+  h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button><button onclick="openAiImport(true)">🤖 AI 匯入</button></div>`;
   const list=t.items.filter(i=>i.date===view.day).slice().sort(byTime);
   const pending=list.filter(isPendingItem);
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
@@ -2410,6 +2416,97 @@ async function importTripByKey(){
     save();closeModal();view.tripId=t.id;render();
     alert("已把「"+t.name+"」加入你的旅程列表，之後會跟原旅程同步。");
   }catch(e){if(el)el.textContent="匯入失敗，鑰匙不正確。";}
+}
+
+/* ===== AI 一鍵匯入行程：文字/圖片 → 後端 Gemini 解析 → 預覽確認才寫入 ===== */
+let importState={intoTrip:false,text:"",img:"",busy:false,error:"",result:null};
+function openAiImport(intoTrip){
+  if(!canSync()){ // 訪客/本機模式沒有 AI 授權，先講清楚不要填完才失敗
+    openModal(`<h2>🤖 AI 匯入行程</h2>
+     <p class="muted">AI 匯入需要登入帳號（或用分享連結開啟）才能使用，本機模式沒有 AI 功能。</p>
+     <p class="muted">到設定註冊/登入帳號後，就能貼上行程文字或拍行程表照片，讓 AI 自動整理成旅程。</p>
+     <div class="actions"><button onclick="closeModal()">取消</button>
+     <button class="primary" onclick="openSettings()">去註冊/登入</button></div>`);
+    return;
+  }
+  importState={intoTrip:!!intoTrip,text:"",img:"",busy:false,error:"",result:null};
+  renderAiImport();
+}
+function renderAiImport(){
+  const st=importState;
+  if(st.result){renderImportPreview();return;}
+  openModal(`<h2>🤖 AI 匯入行程</h2>
+   <p class="muted">${st.intoTrip?"解析出的行程會加進目前這趟旅程。":"解析後會建立一趟新旅程。"}貼上行程文字、訂票資訊，或拍行程表照片（可同時），AI 會整理成行程，先預覽確認才會寫入。</p>
+   <label>行程文字</label>
+   <textarea id="import_text" placeholder="例如：12/22 13:25 台北飛曼谷，住 Asoke 飯店；12/23 大皇宮、臥佛寺…">${esc(st.text)}</textarea>
+   <div class="actions">
+     <label class="primary" style="flex:1;text-align:center;padding:12px;border-radius:14px;font-weight:900;cursor:pointer">📷 拍照<input type="file" accept="image/*" capture="environment" style="display:none" onchange="importPhoto(this)"></label>
+     <label style="flex:1;text-align:center;padding:12px;border-radius:14px;font-weight:900;cursor:pointer;background:var(--soft)">🖼 選圖片<input type="file" accept="image/*" style="display:none" onchange="importPhoto(this)"></label>
+   </div>
+   ${st.img?`<img src="${st.img}" style="width:100%;border-radius:14px;margin:8px 0" alt="行程照片"><div class="actions"><button onclick="importState.img='';renderAiImport()">移除照片</button></div>`:""}
+   ${st.error?`<p class="muted" style="color:var(--coral);font-weight:700">${esc(st.error)}</p>`:""}
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" ${st.busy?"disabled":""} onclick="runAiImport()">${st.busy?"AI 解析中…":"🤖 AI 解析"}</button></div>
+   <p class="hint">文字和照片會送到 Google Gemini 解析，證件不要拍。</p>`);
+}
+async function importPhoto(input){
+  const f=input.files&&input.files[0];input.value="";
+  if(!f)return;
+  importState.text=document.getElementById("import_text")?.value||importState.text;
+  try{importState.img=await compressImage(f,1600);importState.error="";}
+  catch(e){importState.error="照片讀取失敗，換一張再試。";}
+  renderAiImport();
+}
+async function runAiImport(){
+  const st=importState;
+  st.text=document.getElementById("import_text")?.value.trim()||"";
+  if(!st.text&&!st.img){st.error="先貼上行程文字，或拍一張行程表照片。";renderAiImport();return;}
+  st.busy=true;st.error="";renderAiImport();
+  try{
+    const body={...authFields(),action:"importItinerary",text:st.text};
+    if(st.img){body.imageBase64=st.img.split(",")[1]||"";body.mime="image/jpeg";}
+    const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
+    const res=await r.json();
+    if(!res||res.ok!==true||!res.trip)throw new Error((res&&res.error)||"failed");
+    st.result=res.trip;st.busy=false;renderAiImport();
+  }catch(e){
+    st.busy=false;
+    const m=String(e.message||e);
+    st.error=m==="unauthorized"?"登入狀態失效，請重新登入帳號或用分享連結開啟再試。"
+      :m==="no_items"?"AI 看不出行程內容，換一段更完整的文字或更清楚的照片再試。"
+      :(m.includes("gemini_http_503")||m.includes("gemini_http_429"))?"AI 現在忙碌中，等一下按「AI 解析」重試，文字和照片都還在。"
+      :"解析失敗（網路或 AI 問題），文字和照片都還在，按「AI 解析」重試。";
+    renderAiImport();
+  }
+}
+function renderImportPreview(){
+  const st=importState,t=st.result,cur=st.intoTrip?trip():null;
+  const expand=cur&&(t.start<cur.start||t.end>cur.end);
+  let lastDay="",rows="";
+  for(const it of t.items){
+    if(it.date!==lastDay){lastDay=it.date;rows+=`<div class="ip-day">${esc(it.date)}</div>`;}
+    rows+=`<div class="ip-item"><b>${esc(it.time||"時間未定")}</b> ${esc(it.title)}${it.place?`<br><span class="muted">📍 ${esc(it.place)}</span>`:""}${it.note?`<br><span class="muted">${esc(it.note)}</span>`:""}</div>`;
+  }
+  openModal(`<h2>確認匯入</h2>
+   <p class="muted">${cur?`把下面 ${t.items.length} 項行程加進「${esc(cur.name)}」${expand?"，旅程日期會自動擴展到涵蓋這些行程":""}。`:`建立新旅程「${esc(t.name)}」${t.dest?"（"+esc(t.dest)+"）":""}，${esc(t.start)} ～ ${esc(t.end)}，共 ${t.items.length} 項行程。`}確認前不會寫入，匯入後每一項都能再編輯。</p>
+   <div class="import-preview">${rows}</div>
+   <div class="actions"><button onclick="importState.result=null;renderAiImport()">← 返回修改</button>
+   <button class="primary" onclick="confirmAiImport()">${cur?"加入這趟旅程":"建立旅程"}</button></div>
+   <div class="actions"><button onclick="closeModal()">取消，不匯入</button></div>`);
+}
+function confirmAiImport(){
+  const st=importState,t=st.result;if(!t)return;
+  const items=t.items.map(it=>({id:uid(),date:it.date,time:it.time||"",title:it.title,place:it.place||"",note:it.note||""}));
+  if(st.intoTrip&&trip()){
+    const cur=trip();cur.items.push(...items);
+    if(t.start<cur.start)cur.start=t.start;
+    if(t.end>cur.end)cur.end=t.end;
+    view.day=items[0].date;
+  }else{
+    const nt={id:uid(),name:t.name,dest:t.dest,start:t.start,end:t.end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items,souvenirs:[],expenses:[],packing:defaultPacking({dest:t.dest,name:t.name}),aiChat:[],warn:"",dayTitles:{}};
+    state.trips.push(nt);view.tripId=nt.id;view.tab="items";view.day=items[0].date;
+  }
+  importState.result=null;closeModal();save();render();
 }
 function fabAction(){
   const t=trip();
