@@ -2842,7 +2842,7 @@ function renderTripCal(){
 function editTrip(id){
   const t=id?state.trips.find(x=>x.id===id):{name:"",dest:"",start:localIso(),end:localIso()};
   tripRange={start:t.start,end:t.end,month:t.start.slice(0,7),open:true};
-  openModal(`<h2>${id?"編輯":"新增"}旅程</h2>${id?"":`<button class="primary" style="width:100%" onclick="openAiImport(false)">🤖 AI 匯入行程（貼文字或照片）</button><button class="primary" style="width:100%;margin-top:8px" onclick="aiRecommendNewTrip()">🤖 AI 推薦行程（填好目的地與日期後點）</button>`}
+  openModal(`<h2>${id?"編輯":"新增"}旅程</h2>${id?"":`<div style="display:flex;gap:8px"><button class="primary" style="flex:1" onclick="openAiImport(false)">🤖 AI 匯入行程</button><button class="primary" style="flex:1" onclick="aiRecommendNewTrip()">🤖 AI 推薦行程</button></div>`}
    <label>旅程名稱</label><input id="f_name" value="${esc(t.name)}" placeholder="例：東京五日遊">
    <label>目的地（填城市或國家名會自動推薦景點與特有紀念品，如：曼谷/東京/大阪/首爾/香港/新加坡/加拿大）</label><input id="f_dest" value="${esc(t.dest)}">
    <label>旅程日期</label>
@@ -2876,7 +2876,7 @@ function delTrip(id){
 function editItem(id){
   const t=trip();const i=id?t.items.find(x=>x.id===id):{date:view.day,time:"",title:"",place:"",note:""};
   const city=Object.keys(SPOTS).find(c=>t.dest.includes(c));
-  openModal(`<h2>${id?"編輯":"新增"}行程</h2>${id?"":`<button class="primary" style="width:100%" onclick="openAiImport(true)">🤖 AI 匯入行程（貼文字或照片）</button><button class="primary" style="width:100%;margin-top:8px" onclick="openAiItin()">🤖 AI 推薦行程（依天數安排、填補空檔）</button>`}
+  openModal(`<h2>${id?"編輯":"新增"}行程</h2>${id?"":`<div style="display:flex;gap:8px"><button class="primary" style="flex:1" onclick="openAiImport(true)">🤖 AI 匯入行程</button><button class="primary" style="flex:1" onclick="openAiItin()">🤖 AI 推薦行程</button></div>`}
    <div class="grid2"><div><label>日期</label><input id="f_date" type="date" value="${i.date}"></div>
    <div><label>時間</label><input id="f_time" type="time" value="${esc(i.time)}"></div></div>
    <label>標題</label><input id="f_title" value="${esc(i.title)}" placeholder="例：大皇宮" oninput="recFilter(this.value)">
