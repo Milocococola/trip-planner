@@ -667,6 +667,7 @@ let auth=null;try{auth=JSON.parse(localStorage.getItem(LS_AUTH));}catch(e){}
 if(!auth||!auth.username||!auth.token)auth=null;
 let syncMode=(auth&&!hashKey)?"account":(localStorage.getItem(LS_MODE)==="trip"?"trip":"master");
 const usingAccount=()=>syncMode==="account"&&!!auth;
+const localMode=()=>!accessKey&&!auth&&localStorage.getItem("tripPlannerLocalMode")==="1";
 const canSync=()=>usingAccount()||!!accessKey;
 /* 本機資料依身分分開存，避免帳號/訪客模式把別人的旅程推上去 */
 const ownerId=()=>usingAccount()?"account:"+auth.username:"key:"+accessKey;
@@ -712,7 +713,7 @@ async function pushRemote(quiet){
 function save(){
   saveLocal();markDirty();
   if(!syncUrl){setSync("local","離線本機");return;}
-  if(!canSync()){setSync("busy","需要家人分享連結");return;}
+  if(!canSync()){setSync("local",localMode()?"本機儲存":"需要家人分享連結");return;}
   if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return;}
   setSync("busy","同步中…");
   clearTimeout(saveTimer);
@@ -744,9 +745,12 @@ async function loadRemote(quiet){
     syncMode=data.mode==="trip"?"trip":data.mode==="account"?"account":"master";
     try{localStorage.setItem(LS_MODE,syncMode);}catch(e){}
     const mode=data.mode;delete data.mode;
+    if(mode==="account"&&data&&Array.isArray(data.trips)){try{const pend=JSON.parse(localStorage.getItem("tripPlannerPendingUpload")||"[]");if(Array.isArray(pend)&&pend.length){const ids=new Set(data.trips.map(t=>t.id));pend.forEach(t=>{if(!ids.has(t.id))data.trips.push(t);});localStorage.removeItem("tripPlannerPendingUpload");}}catch(e){}}
     if(data&&Array.isArray(data.trips)&&data.trips.length){
       if(quiet&&JSON.stringify(data)===JSON.stringify(state)){setSync("","已同步 ✓");return;}
-      state=data;const changed=ensureData();saveLocal();render();
+      state=data;
+      try{const pend=JSON.parse(localStorage.getItem("tripPlannerPendingUpload")||"[]");if(Array.isArray(pend)&&pend.length){const ids=new Set(state.trips.map(t=>t.id));pend.forEach(t=>{if(!ids.has(t.id))state.trips.push(t);});localStorage.removeItem("tripPlannerPendingUpload");setTimeout(()=>save(),100);}}catch(e){}
+      const changed=ensureData();saveLocal();render();
       if(changed){save();return;}
     }else if(mode==="master"&&!state.trips.length){
       state=seedData();ensureData();saveLocal();render();save();return; // master 雲端空的，推範例上去（舊行為）
@@ -841,7 +845,7 @@ function listHtml(){
     <div class="glass"><div class="kicker">✦ 行程・紀念品・分帳，一趟一本搞定</div>
     <div class="big">我的旅程</div><div class="small-line">下一趟，去哪裡？</div></div></div>
    <button class="create-btn" onclick="editTrip(null)">＋ 建立新旅程</button>`;
-  if(!state.trips.length)return h+`<div class="empty">${(!canSync()&&!auth)?"歡迎使用旅程規劃！<br>點右上角 ⚙ 設定，註冊或登入帳號後就能建立自己的旅程，資料只屬於你。":"還沒有旅程，點下方按鈕建立第一趟吧！"}</div>`;
+  if(!state.trips.length)return h+`<div class="empty">${(!canSync()&&!auth)?"歡迎使用旅程規劃！<br>點下方「＋ 新增旅程」，可以選本機使用（只存這支手機），或註冊帳號同步到雲端。":"還沒有旅程，點下方按鈕建立第一趟吧！"}</div>`;
   return h+state.trips.map(t=>{const days=datesOf(t).length;return `
    <div class="card trip-card" onclick="openTrip('${t.id}')">
      <div class="trip-cover"><img src="${coverFor(t)}" alt="${esc(t.dest)}" loading="lazy">
@@ -2207,7 +2211,7 @@ function ensureData(){
     if(!Array.isArray(t.aiChat)){t.aiChat=[];changed=true;}
     else{const trimmed=trimAiChatList(t.aiChat);if(trimmed.length!==t.aiChat.length){t.aiChat=trimmed;changed=true;}}
   }
-  if(syncMode!=="master")return changed; // 訪客/帳號模式不自動塞入加拿大範例
+  if(syncMode!=="master"||!accessKey)return changed; // 只有帶鑰匙的 master 才自動塞入加拿大，訪客不塞
   const hasCanada=state.trips.some(t=>/加拿大|極光/.test(t.name||""));
   if(hasCanada&&!state.canadaImported){state.canadaImported=true;changed=true;}
   if(!hasCanada&&!state.canadaImported){
@@ -2367,9 +2371,19 @@ async function askAi(){
 
 /* ---------- 操作 ---------- */
 function openTrip(id){view.tripId=id;view.tab="items";view.day=null;render();window.scrollTo(0,0);maybeAutoFx(trip());}
+function chooseMode(){
+  openModal(`<h2>怎麼使用旅程規劃？</h2>
+   <p class="muted">兩種方式都可以，之後隨時能改。</p>
+   <div class="card" style="margin:12px 0"><b>📱 本機使用</b><p class="muted">不用註冊，旅程只存在這支手機。換手機或清除瀏覽資料會不見，也不能分享給家人一起編輯。之後註冊帳號可以把本機旅程同步上雲端。</p>
+   <button class="primary" style="width:100%" onclick="chooseLocal()">用本機模式開始</button></div>
+   <div class="card" style="margin:12px 0"><b>☁️ 註冊帳號同步</b><p class="muted">旅程存在你的帳號雲端，換手機登入就回來，也能分享單趟給家人一起編輯。與記帳工具同一組帳號。</p>
+   <button class="primary" style="width:100%" onclick="openSettings()">註冊／登入帳號</button></div>
+   <div class="actions"><button onclick="closeModal()">取消</button></div>`);
+}
+function chooseLocal(){try{localStorage.setItem("tripPlannerLocalMode","1");}catch(e){}closeModal();editTrip(null);}
 function fabAction(){
   const t=trip();
-  if(!t&&!canSync()&&!auth){openSettings();alert("先註冊或登入帳號，才能建立自己的旅程（資料只屬於你）");return;}
+  if(!t&&!canSync()&&!auth&&!localMode()){chooseMode();return;}
   if(!t)editTrip(null);
   else if(view.tab==="items")editItem(null);
   else if(view.tab==="souv")addSouv();
@@ -2667,6 +2681,7 @@ async function accountAuth(action){
       body:JSON.stringify({action,username,password})});
     const res=await r.json();
     if(!res||res.ok!==true)throw new Error(res&&res.error||"auth");
+    if(!accessKey&&state&&state.trips&&state.trips.length){try{localStorage.setItem("tripPlannerPendingUpload",JSON.stringify(state.trips));}catch(e){}}
     localStorage.setItem(LS_AUTH,JSON.stringify({username:res.username,token:res.token,role:res.role}));
     localStorage.removeItem(LS_MODE);
     location.hash="";location.reload(); // 切到帳號模式重新載入
