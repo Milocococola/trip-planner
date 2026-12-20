@@ -179,7 +179,7 @@ textarea{min-height:68px}
 .nav-btn{display:inline-block;background:var(--soft);border:1px solid var(--line);color:var(--teal-dark);border-radius:999px;padding:6px 14px;min-height:36px;font-size:13px;font-weight:900;text-decoration:none}
 @media(prefers-color-scheme:dark){.nav-btn{color:var(--teal)}}
 .tool-row{display:flex;gap:8px;margin-bottom:12px}
-.tool-row button{flex:1;min-height:46px;font-size:15px}
+.tool-row button{flex:1;min-height:38px;font-size:14px;padding:6px 4px;white-space:nowrap}
 #export_text{min-height:300px;font-size:14px;line-height:1.6}
 .map-embed{width:100%;height:320px;border:1px solid var(--line);border-radius:16px;margin:10px 0}
 .weather{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;margin-bottom:12px;font-size:14px;font-weight:700;box-shadow:var(--shadow)}
@@ -209,7 +209,7 @@ textarea{min-height:68px}
 </head>
 <body>
 <header>
-  <div class="row"><div class="grow"><h1 id="hdrTitle">旅程規劃</h1><div class="sub" id="hdrSub">行程・紀念品・分帳，一家人同步看</div></div>
+  <div class="row"><div class="grow"><h1 id="hdrTitle">旅程規劃</h1><div class="sub" id="hdrSub">行程・紀念品・分帳，大家同步看</div></div>
   <span class="sync local" id="syncBadge">離線本機</span>
   <button class="icon" onclick="openSettings()" title="同步設定" aria-label="同步設定"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button></div>
 </header>
@@ -659,7 +659,7 @@ let accessKey=(location.hash.match(/[#&]k=([^&]+)/)||[])[1]||localStorage.getIte
 try{accessKey=decodeURIComponent(accessKey);}catch(e){}
 if(accessKey)localStorage.setItem(LS_KEY,accessKey);
 /* 折衷版隱私三種模式：
-   master＝舊家人連結（全部旅程，行為不變）；trip＝單趟分享連結（只看那趟）；
+   master＝舊分享連結（全部旅程，行為不變）；trip＝單趟分享連結（只看那趟）；
    account＝帳號登入（沿用記帳帳號，旅程只屬於帳號）。
    網址帶 #k= 時以鑰匙模式優先（訪客連結），沒帶且已登入才用帳號模式。 */
 const hashKey=(location.hash.match(/[#&]k=([^&]+)/)||[])[1]||"";
@@ -691,7 +691,7 @@ function isDirty(){return !!dirtyTs();}
 let pushing=false;
 async function pushRemote(quiet){
   if(!syncUrl){setSync("local","離線本機");return false;}
-  if(!canSync()){setSync("busy","需要家人分享連結");return false;}
+  if(!canSync()){setSync("busy","需要分享連結");return false;}
   if(pushing)return false;
   if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return false;}
   pushing=true;
@@ -714,7 +714,7 @@ async function pushRemote(quiet){
 function save(){
   saveLocal();markDirty();
   if(!syncUrl){setSync("local","離線本機");return;}
-  if(!canSync()){setSync("local",localMode()?"本機儲存":"需要家人分享連結");return;}
+  if(!canSync()){setSync("local",localMode()?"本機儲存":"需要分享連結");return;}
   if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return;}
   setSync("busy","同步中…");
   clearTimeout(saveTimer);
@@ -722,7 +722,7 @@ function save(){
 }
 async function loadRemote(quiet){
   if(!syncUrl){setSync("local","離線本機");return;}
-  if(!canSync()){setSync("busy","需要家人分享連結");return;}
+  if(!canSync()){setSync("busy","需要分享連結");return;}
   if(isDirty()){await pushRemote();return;} // 有離線修改：本機先推上去，不拉雲端覆蓋
   if(!navigator.onLine){setSync("busy",OFFLINE_MSG);return;}
   if(!quiet)setSync("busy","同步中…");
@@ -838,7 +838,7 @@ function render(){
   const t=trip();
   $("#hdrTitle").textContent=t?t.name:"旅程規劃";
   $("#fab").style.display=((t&&view.tab!=="ai")||(!t&&syncMode!=="trip"))?"":"none";
-  $("#hdrSub").textContent=t?(t.dest+"・"+t.start+" ～ "+t.end):"行程・紀念品・分帳，一家人同步看";
+  $("#hdrSub").textContent=t?(t.dest+"・"+t.start+" ～ "+t.end):"行程・紀念品・分帳，大家同步看";
   $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":view.tab==="pack"?"＋ 新增行李項目":"＋ 新增支出"):"＋ 新增旅程";
   $("#app").innerHTML=t?tripHtml(t):listHtml();
 }
@@ -895,7 +895,7 @@ function itemsHtml(t){
   h+=`<div class="day-banner" onclick="editDayTitle()" title="點一下改這天的大標題"><img src="${vis[0]}" alt="" loading="lazy">
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])} <span style="font-size:14px;opacity:.85">✎</span></div></div></div>`;
   h+=weatherHtml(t,view.day);
-  h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程給家人</button><button onclick="shareThisTrip()">🔗 分享這趟</button></div>`;
+  h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button></div>`;
   const list=t.items.filter(i=>i.date===view.day).slice().sort(byTime);
   const pending=list.filter(isPendingItem);
   if(pending.length)h+=`<div class="pending"><b>待訂提醒：</b>${pending.map(i=>esc(i.title)).join("、")}</div>`;
@@ -1297,7 +1297,7 @@ async function translateFreeToZhTw(text){
 function aiFailReason(e){
   const m=String(e&&e.message||e||"");
   if(m==="no_ai_key")return "後端還沒讀到 GEMINI_KEY";
-  if(m==="no_sync_key")return "這台裝置還沒帶同步鑰匙，請用家人分享連結開啟";
+  if(m==="no_sync_key")return "這台裝置還沒帶同步鑰匙，請用分享連結開啟";
   if(m==="unauthorized")return "同步鑰匙不正確";
   return "AI 翻譯暫時失敗（"+m+"）";
 }
@@ -1990,8 +1990,8 @@ function exportText(t){
 }
 function openExport(){
   const t=trip();if(!t)return;
-  openModal(`<h2>📤 匯出行程給家人</h2>
-   <p class="muted">文字版行程，可先編輯再複製、分享或下載，貼到 LINE 給家人看。</p>
+  openModal(`<h2>📤 匯出行程</h2>
+   <p class="muted">文字版行程，可先編輯再複製、分享或下載，貼到 LINE 給對方看。</p>
    <textarea id="export_text">${esc(exportText(t))}</textarea>
    <div class="actions"><button class="primary" onclick="copyExport()">📋 一鍵複製</button>
    <button onclick="shareExport()">分享</button></div>
@@ -2002,10 +2002,10 @@ function openExport(){
 function exportMsg(m){const el=document.getElementById("export_msg");if(el)el.textContent=m;}
 async function copyExport(){
   const text=val("export_text");
-  try{await navigator.clipboard.writeText(text);exportMsg("已複製，貼到 LINE 就可以傳給家人了 ✓");}
+  try{await navigator.clipboard.writeText(text);exportMsg("已複製，貼到 LINE 就可以傳給對方了 ✓");}
   catch(e){
     const ta=document.getElementById("export_text");ta.select();
-    try{document.execCommand("copy");exportMsg("已複製，貼到 LINE 就可以傳給家人了 ✓");}
+    try{document.execCommand("copy");exportMsg("已複製，貼到 LINE 就可以傳給對方了 ✓");}
     catch(e2){exportMsg("複製失敗，請長按文字手動複製。");}
   }
 }
@@ -2112,7 +2112,7 @@ function packingHtml(t){
   if(!Array.isArray(t.packing))t.packing=defaultPacking(t);
   const total=t.packing.length,done=t.packing.filter(x=>x.done).length;
   let h=`<div class="card"><b>行李進度 ${done}/${total}</b><div class="progress"><div style="width:${total?done/total*100:0}%"></div></div>
-    <div class="muted">家人共用同一份，勾選會同步</div></div>`;
+    <div class="muted">大家共用同一份，勾選會同步</div></div>`;
   if(!total)h+=`<div class="empty">清單是空的，點右下角新增</div>`;
   else h+=`<div class="card">`+t.packing.map(x=>`
     <div class="pack-row"><input type="checkbox" ${x.done?"checked":""} onchange="togglePack('${x.id}')">
@@ -2229,7 +2229,7 @@ function ensureData(){
 /* 對話紀錄存 trip.aiChat（只存問題/回答文字與時間，不存照片），
    每筆標記 owner（送出者名稱），AI 頁只顯示目前身分自己的紀錄，
    每人最多保留 20 筆。身分存在這台裝置（localStorage，全域沿用），
-   不是帳號驗證：家人共用同一份同步資料，介面上互相看不到而已。
+   不是帳號驗證：大家共用同一份同步資料，介面上互相看不到而已。
    舊紀錄沒有 owner，視為未標記，不顯示給任何人。
    照片經後端送 Gemini 回答。 */
 let aiDraft="",aiPhoto=null,aiBusy=false,aiError="",aiPicking=false;
@@ -2266,7 +2266,7 @@ function aiHtml(t){
   const identity=aiIdentity(t);
   const stored=aiStoredIdentity();
   let h=`<div class="card"><b>✦ AI 旅行助手</b>
-    <div class="muted">拍菜單、景點、商品或招牌，問 AI 這是什麼、值不值得買、幫忙翻譯。照片會送到 Google Gemini AI 回答；對話紀錄依身分分開，只看得到自己的（不存照片，每人最多保留 20 筆）。這是介面區分，家人共用連結仍是同一份同步資料，不是加密隱私。</div>`;
+    <div class="muted">拍菜單、景點、商品或招牌，問 AI 這是什麼、值不值得買、幫忙翻譯。照片會送到 Google Gemini AI 回答；對話紀錄依身分分開，只看得到自己的（不存照片，每人最多保留 20 筆）。這是介面區分，共用連結仍是同一份同步資料，不是加密隱私。</div>`;
   if(identity&&!aiPicking){
     h+=`<div class="ai-id-row"><span class="grow">目前身分：${esc(identity)}</span>
       <button class="small ghost" onclick="aiPickIdentity()">切換</button></div></div>`;
@@ -2341,7 +2341,7 @@ async function askAi(){
   if(!identity){aiPicking=true;aiError="請先選擇你的身分";render();return;}
   const q=(aiDraft||"").trim()||(aiPhoto?"這是什麼？":"");
   if(!q){aiError="請先輸入問題，或拍一張照片";render();return;}
-  if(!syncUrl||!canSync()){aiError="需要用家人分享連結開啟，或先登入帳號，才能使用 AI";render();return;}
+  if(!syncUrl||!canSync()){aiError="需要用分享連結開啟，或先登入帳號，才能使用 AI";render();return;}
   aiBusy=true;aiError="";render();
   const recent=aiOwnChat(t,identity).slice(-3)
     .map(m=>"問："+m.q+" 答："+String(m.a).slice(0,200)).join("；");
@@ -2363,7 +2363,7 @@ async function askAi(){
   }catch(e){
     const msg=String(e&&e.message||e);
     aiError=msg==="no_ai_key"?"AI 尚未設定：後端還沒設定 Gemini 金鑰（GEMINI_KEY），請先完成設定"
-      :msg==="unauthorized"?"鑰匙不正確，請用家人分享連結重新開啟"
+      :msg==="unauthorized"?"鑰匙不正確，請用分享連結重新開啟"
       :"AI 回答失敗（"+msg+"），問題和照片都還留著，可再送一次";
   }finally{
     aiBusy=false;render();
@@ -2376,9 +2376,9 @@ function openTrip(id){view.tripId=id;view.tab="items";view.day=null;render();win
 function chooseMode(){
   openModal(`<h2>怎麼使用旅程規劃？</h2>
    <p class="muted">兩種方式都可以，之後隨時能改。</p>
-   <div class="card" style="margin:12px 0"><b>📱 本機使用</b><p class="muted">不用註冊，旅程只存在這支手機。換手機或清除瀏覽資料會不見，也不能分享給家人一起編輯。之後註冊帳號可以把本機旅程同步上雲端。</p>
+   <div class="card" style="margin:12px 0"><b>📱 本機使用</b><p class="muted">不用註冊，旅程只存在這支手機。換手機或清除瀏覽資料會不見，也不能分享給同行者一起編輯。之後註冊帳號可以把本機旅程同步上雲端。</p>
    <button class="primary" style="width:100%" onclick="chooseLocal()">用本機模式開始</button></div>
-   <div class="card" style="margin:12px 0"><b>☁️ 註冊帳號同步</b><p class="muted">旅程存在你的帳號雲端，換手機登入就回來，也能分享單趟給家人一起編輯。與記帳工具（另一個 app）同一組帳號。</p>
+   <div class="card" style="margin:12px 0"><b>☁️ 註冊帳號同步</b><p class="muted">旅程存在你的帳號雲端，換手機登入就回來，也能分享單趟給同行者一起編輯。與記帳工具（另一個 app）同一組帳號。</p>
    <button class="primary" style="width:100%" onclick="openSettings()">註冊／登入帳號</button></div>
    <div class="actions"><button onclick="closeModal()">取消</button></div>`);
 }
@@ -2427,7 +2427,7 @@ function editDayTitle(){
   openModal(`<h2>✎ ${fmtDay(view.day)} 大標題</h2>
   <div class="field"><label>標題</label><input id="f_dayTitle" value="${esc(cur)}" maxlength="30" placeholder="例如：大皇宮・唐人街"></div>
   <div class="row-btns"><button class="ghost" onclick="closeModal()">取消</button><button class="primary" onclick="saveDayTitle()">儲存</button></div>
-  <p class="hint">清空儲存會回到預設標題；家人同步後也看得到。</p>`);
+  <p class="hint">清空儲存會回到預設標題；同步後大家也看得到。</p>`);
   setTimeout(()=>{const el=document.getElementById("f_dayTitle");if(el){el.focus();el.select();}},50);
 }
 function saveDayTitle(){
@@ -2679,14 +2679,14 @@ function familyShareLink(){
 async function copyFamilyLink(){
   const link=familyShareLink();if(!link)return;
   const el=document.getElementById("share_result");
-  try{await navigator.clipboard.writeText(link);if(el)el.textContent="已複製，貼到 LINE 傳給家人就好。";}
-  catch(e){const i=document.getElementById("f_share");if(i){i.select();document.execCommand("copy");}if(el)el.textContent="已複製，貼到 LINE 傳給家人就好。";}
+  try{await navigator.clipboard.writeText(link);if(el)el.textContent="已複製，貼到 LINE 傳給對方就好。";}
+  catch(e){const i=document.getElementById("f_share");if(i){i.select();document.execCommand("copy");}if(el)el.textContent="已複製，貼到 LINE 傳給對方就好。";}
 }
 async function shareFamilyLink(){
   const link=familyShareLink();if(!link)return;
-  const text="這是我們旅程規劃 app，點連結就能看行程、紀念品清單，也能一起記分帳，大家看到的是同一份、會自動同步。連結裡有鑰匙，只在家人之間傳就好：\n"+link;
+  const text="這是我們旅程規劃 app，點連結就能看行程、紀念品清單，也能一起記分帳，大家看到的是同一份、會自動同步。連結裡有鑰匙，不要公開貼：\n"+link;
   if(navigator.share){try{await navigator.share({title:"旅程規劃",text});return;}catch(e){if(e&&e.name==="AbortError")return;}}
-  try{await navigator.clipboard.writeText(text);const el=document.getElementById("share_result");if(el)el.textContent="已複製整段訊息，貼到 LINE 傳給家人就好。";}catch(e){}
+  try{await navigator.clipboard.writeText(text);const el=document.getElementById("share_result");if(el)el.textContent="已複製整段訊息，貼到 LINE 傳給對方就好。";}catch(e){}
 }
 function newShareKey(){
   const a=new Uint8Array(24);crypto.getRandomValues(a);
@@ -2697,12 +2697,12 @@ async function shareThisTrip(){
   if(!t.shareKey){t.shareKey=newShareKey();save();await pushRemote();}
   const link="https://milocococola.github.io/trip-planner/#k="+encodeURIComponent(t.shareKey);
   window._shareLink=link;window._shareName=t.name;window._shareKey=t.shareKey;
-  openModal(`<h2>🔗 分享這趟</h2>
+  openModal(`<h2>🔗 分享旅程</h2>
    <p class="muted">這個連結只看得到「${esc(t.name)}」這一趟，對方不用註冊，點開就能看行程、也能一起編輯。</p>
    <label>分享連結（點開就能看這一趟）</label><input id="f_sharelink" value="${esc(link)}" readonly onclick="this.select()">
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" onclick="copyShareLink()">複製連結</button></div>
-   <div class="actions"><button onclick="shareShareLink()">傳給家人（附說明）</button></div>
+   <div class="actions"><button onclick="shareShareLink()">傳給對方（附說明）</button></div>
    <p class="muted" id="sharelink_result"></p>`);
 }
 async function copyShareLink(){
@@ -2746,26 +2746,26 @@ function accountLogout(){
 function openSettings(){
   openModal(`<h2>設定</h2>
    <h2 style="margin-top:14px">帳號</h2>
-   ${auth?`<p class="muted">目前登入：<b>${esc(auth.username)}</b>。帳號模式下，旅程只存在你的帳號裡，別人看不到；分享單趟旅程時用行程頁的「🔗 分享這趟」，對方不用帳號也只看得到那一趟。${hashKey?"<br><b>注意：這次是用分享連結開啟，同步走連結的鑰匙，帳號旅程不會顯示。</b>":""}</p>
+   ${auth?`<p class="muted">目前登入：<b>${esc(auth.username)}</b>。帳號模式下，旅程只存在你的帳號裡，別人看不到；分享單趟旅程時用行程頁的「🔗 分享旅程」，對方不用帳號也只看得到那一趟。${hashKey?"<br><b>注意：這次是用分享連結開啟，同步走連結的鑰匙，帳號旅程不會顯示。</b>":""}</p>
    <div class="actions"><button onclick="accountLogout()">登出帳號</button></div>`
-   :`<p class="muted">登入後旅程只屬於你的帳號，別人看不到，也能自己建立新旅程。與記帳工具（另一個 app）同一組帳號；還沒有帳號可直接註冊。不登入也能用家人分享連結（只看得到被分享的那一趟）。</p>
+   :`<p class="muted">登入後旅程只屬於你的帳號，別人看不到，也能自己建立新旅程。與記帳工具（另一個 app）同一組帳號；還沒有帳號可直接註冊。不登入也能用分享連結（只看得到被分享的那一趟）。</p>
    <label>帳號</label><input id="f_acc_user" autocomplete="username" placeholder="帳號">
    <label>密碼</label><input id="f_acc_pass" type="password" autocomplete="current-password" placeholder="密碼（至少 6 字）">
    <div class="actions"><button onclick="accountAuth('ledgerRegister')">註冊新帳號</button>
    <button class="primary" onclick="accountAuth('ledgerLogin')">登入</button></div>
    <p class="muted" id="acc_result"></p>`}
    <h2 style="margin-top:18px">匯入／匯出旅程</h2>
-   <p class="muted">匯出：到旅程頁按「🔗 分享這趟」複製鑰匙給對方。匯入：把別人給的鑰匙貼在下面，這趟旅程就會出現在你的主頁，並跟原旅程同步。</p>
+   <p class="muted">匯出：到旅程頁按「🔗 分享旅程」複製鑰匙給對方。匯入：把別人給的鑰匙貼在下面，這趟旅程就會出現在你的主頁，並跟原旅程同步。</p>
    <div id="export_keys">${state.trips.map(t=>`<div style="display:flex;gap:8px;align-items:center;margin:6px 0"><span style="flex:1;font-weight:700">${esc(t.name)}</span><button onclick="exportTripKey('${t.id}')">匯出鑰匙</button></div>`).join("")||'<p class="muted">還沒有旅程可匯出。</p>'}</div>
    <p class="muted" id="export_result"></p>
    <label>旅程鑰匙</label><input id="f_import" placeholder="貼上鑰匙">
    <div class="actions"><button class="primary" onclick="importTripByKey()">匯入這趟旅程</button></div>
    <p class="muted" id="import_result"></p>
-   ${accessKey&&syncMode==="master"?`<h2 style="margin-top:18px">分享給家人（完整權限）</h2>
-   <p class="muted">下面這個連結是<b>完整權限</b>：拿到的人看得到全部旅程、也能編輯，只傳給家人，不要公開貼。只想分享某一趟，請到那趟行程頁按「🔗 分享這趟」。</p>
+   ${accessKey&&syncMode==="master"?`<h2 style="margin-top:18px">分享（完整權限）</h2>
+   <p class="muted">下面這個連結是<b>完整權限</b>：拿到的人看得到全部旅程、也能編輯，只傳給對方，不要公開貼。只想分享某一趟，請到那趟行程頁按「🔗 分享旅程」。</p>
    <input id="f_share" value="${esc(familyShareLink())}" readonly onclick="this.select()">
    <div class="actions"><button onclick="copyFamilyLink()">複製分享連結</button>
-   <button class="primary" onclick="shareFamilyLink()">傳給家人</button></div>
+   <button class="primary" onclick="shareFamilyLink()">傳給對方</button></div>
    <p class="muted" id="share_result"></p>`:accessKey?"":""}
 
    <div class="actions"><button onclick="closeModal()">關閉</button></div>
