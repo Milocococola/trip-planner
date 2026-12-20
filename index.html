@@ -2666,10 +2666,25 @@ async function shareThisTrip(){
   const t=trip();if(!t)return;
   if(!t.shareKey){t.shareKey=newShareKey();save();await pushRemote();}
   const link="https://milocococola.github.io/trip-planner/#k="+encodeURIComponent(t.shareKey);
-  const text="這是「"+t.name+"」的旅程連結，點開就能看行程、紀念品清單，也能一起記分帳，會自動同步。這個連結只看得到這一趟：\n"+link;
-  if(navigator.share){try{await navigator.share({title:t.name,text});return;}catch(e){if(e&&e.name==="AbortError")return;}}
-  try{await navigator.clipboard.writeText(text);alert("已複製分享訊息，貼到 LINE 傳出去就好。這個連結只看得到這一趟旅程。");}
-  catch(e){prompt("複製這個連結傳給對方（只看得到這一趟）：",link);}
+  window._shareLink=link;window._shareName=t.name;
+  openModal(`<h2>🔗 分享這趟</h2>
+   <p class="muted">這個連結只看得到「${esc(t.name)}」這一趟，對方不用註冊，點開就能看行程、也能一起編輯。</p>
+   <input id="f_sharelink" value="${esc(link)}" readonly onclick="this.select()">
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="copyShareLink()">複製連結</button></div>
+   <div class="actions"><button onclick="shareShareLink()">傳給家人（附說明）</button></div>
+   <p class="muted" id="sharelink_result"></p>`);
+}
+async function copyShareLink(){
+  const link=window._shareLink||"";const el=document.getElementById("sharelink_result");
+  try{await navigator.clipboard.writeText(link);if(el)el.textContent="已複製連結（只有網址），可以直接貼到瀏覽器或傳給對方。";}
+  catch(e){const i=document.getElementById("f_sharelink");if(i){i.select();document.execCommand("copy");if(el)el.textContent="已複製連結。";}}
+}
+async function shareShareLink(){
+  const link=window._shareLink||"",name=window._shareName||"旅程";
+  const text="這是「"+name+"」的旅程連結，點開就能看行程、紀念品清單，也能一起記分帳，會自動同步。這個連結只看得到這一趟：\n"+link;
+  if(navigator.share){try{await navigator.share({title:name,text});return;}catch(e){if(e&&e.name==="AbortError")return;}}
+  try{await navigator.clipboard.writeText(text);const el=document.getElementById("sharelink_result");if(el)el.textContent="已複製分享訊息，貼到 LINE 傳出去就好。";}catch(e){}
 }
 async function accountAuth(action){
   const username=val("f_acc_user").trim(),password=val("f_acc_pass");
