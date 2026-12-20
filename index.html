@@ -74,8 +74,8 @@ button.ghost{background:var(--card);border-color:var(--line);color:var(--ink)}
 .days button{white-space:nowrap;min-width:76px;min-height:58px;border-radius:16px;background:var(--card);border-color:var(--line);font-weight:900;line-height:1.3;padding:8px 10px}
 .days button .dow{display:block;font-size:12px;font-weight:700;opacity:.75}
 .days button.on{background:var(--mango);color:#4a2f00;border-color:var(--mango)}
-.day-banner{position:relative;height:168px;border-radius:24px;overflow:hidden;margin-bottom:12px;background:var(--teal);box-shadow:var(--shadow)}
-.day-banner .glass{left:14px;bottom:14px;padding:10px 16px;border-radius:18px}
+.day-banner{position:relative;border-radius:24px;margin-bottom:12px;background:linear-gradient(135deg,var(--teal),#0e7c86);box-shadow:var(--shadow);padding:18px 16px;cursor:pointer}
+.day-banner .glass{position:static;background:transparent;backdrop-filter:none;padding:0}
 .day-banner .big{font-size:21px}
 .pending{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:11px 14px;margin-bottom:12px;font-size:14px;font-weight:700}
 .pending b{color:var(--coral)}
@@ -929,7 +929,7 @@ function itemsHtml(t){
     return `<button class="${d===view.day?"on":""}" onclick="view.day='${d}';render()">${dt.getMonth()+1}/${dt.getDate()}<span class="dow">週${"日一二三四五六"[dt.getDay()]}</span></button>`;};
   let h=`<div class="days">${days.map(dayBtn).join("")}</div>`;
   const vis=dayVisual(t,view.day);
-  h+=`<div class="day-banner" onclick="editDayTitle()" title="點一下改這天的大標題"><img src="${vis[0]}" data-cover-dest="${esc(t.dest)}" alt="" loading="lazy">
+  h+=`<div class="day-banner" onclick="editDayTitle()" title="點一下改這天的大標題">
     <div class="glass"><div class="kicker">${fmtDay(view.day)}</div><div class="big">${esc(vis[1])} <span style="font-size:14px;opacity:.85">✎</span></div></div></div>`;
   h+=weatherHtml(t,view.day);
   h+=`<div class="tool-row"><button class="blue" onclick="openDayRoute()">🗺 當日路線</button><button class="primary" onclick="openExport()">📤 匯出行程</button><button onclick="shareThisTrip()">🔗 分享旅程</button><button onclick="openAiImport(true)">🤖 AI 匯入</button></div>`;
