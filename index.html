@@ -69,6 +69,9 @@ button.ghost{background:var(--card);border-color:var(--line);color:var(--ink)}
 .tabs{position:sticky;top:61px;z-index:35;display:flex;gap:5px;margin:0 0 14px;padding:5px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:999px}
 .tabs button{flex:1;min-width:0;white-space:nowrap;padding:9px 2px;min-height:46px;background:var(--card);border-color:var(--line);font-weight:900;font-size:14px}
 .tabs button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.tabs button{font-size:13px}
+.tab-badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:3px;border-radius:999px;background:var(--coral);color:#fff;font-size:11px;font-weight:900;line-height:18px;vertical-align:2px}
+.tabs button.on .tab-badge{background:#fff;color:var(--coral)}
 .days{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none}
 .days::-webkit-scrollbar{display:none}
 .days button{white-space:nowrap;min-width:76px;min-height:58px;border-radius:16px;background:var(--card);border-color:var(--line);font-weight:900;line-height:1.3;padding:8px 10px}
@@ -875,7 +878,7 @@ function render(){
   $("#hdrTitle").textContent=t?t.name:"旅程規劃";
   $("#fab").style.display=((t&&view.tab!=="ai")||(!t&&syncMode!=="trip"))?"":"none";
   $("#hdrSub").textContent=t?(t.dest+"・"+t.start+" ～ "+t.end):"行程・紀念品・分帳，大家同步看";
-  $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":view.tab==="pack"?"＋ 新增行李項目":"＋ 新增支出"):"＋ 新增旅程";
+  $("#fab").textContent=t?(view.tab==="items"?"＋ 新增行程":view.tab==="souv"?"＋ 新增紀念品":view.tab==="pack"?"＋ 新增行李項目":view.tab==="todo"?"＋ 新增待辦":"＋ 新增支出"):"＋ 新增旅程";
   $("#app").innerHTML=t?tripHtml(t):listHtml();autoCovers();
 }
 function listHtml(){
@@ -906,17 +909,19 @@ function listHtml(){
    </div>`;}).join("");
 }
 function tripHtml(t){
-  const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"],["pack","行李"],["ai","AI"]];
+  const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"],["pack","行李"],["todo","待辦"],["ai","AI"]];
+  const todoN=todoCount(t);
   let h=`<div class="trip-hero"><img src="${coverFor(t)}" data-cover-dest="${esc(t.dest)}" alt="${esc(t.dest)}">
     ${syncMode==="trip"?`<button class="hero-btn left" onclick="backToHome()">🏠 回主頁</button>`:`<button class="hero-btn left" onclick="view.tripId=null;render()">← 旅程列表</button>`}
     <button class="hero-btn right" onclick="editTrip('${t.id}')">✎ 編輯旅程</button>
     <div class="glass"><div class="kicker">${t.start} ～ ${t.end}・${datesOf(t).length} 天</div>
     <div class="big">${esc(t.name)}</div>
     <div class="small-line">${esc(t.dest)}・${t.members.map(m=>esc(m.name)).join("、")}</div></div></div>
-   <div class="tabs">${tabs.map(x=>`<button class="${view.tab===x[0]?"on":""}" onclick="view.tab='${x[0]}';render()">${x[1]}</button>`).join("")}</div>`;
+   <div class="tabs">${tabs.map(x=>`<button class="${view.tab===x[0]?"on":""}" onclick="view.tab='${x[0]}';render()">${x[1]}${x[0]==="todo"&&todoN?`<span class="tab-badge">${todoN}</span>`:""}</button>`).join("")}</div>`;
   if(view.tab==="items")h+=itemsHtml(t);
   else if(view.tab==="souv")h+=souvHtml(t);
   else if(view.tab==="pack")h+=packingHtml(t);
+  else if(view.tab==="todo")h+=todosHtml(t);
   else if(view.tab==="ai")h+=aiHtml(t);
   else h+=splitHtml(t);
   return h;
@@ -2172,6 +2177,70 @@ function savePack(){
   t.packing.push({id:uid(),name,done:false});closeModal();save();render();
 }
 
+/* ---------- 待辦事項 ---------- */
+function todoCount(t){
+  const pending=(t.items||[]).filter(isPendingItem).length;
+  const mine=(Array.isArray(t.todos)?t.todos:[]).filter(x=>!x.done).length;
+  return pending+mine;
+}
+function todosHtml(t){
+  if(!Array.isArray(t.todos))t.todos=[];
+  const pending=(t.items||[]).filter(isPendingItem).slice().sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
+  const mine=t.todos;
+  const open=mine.filter(x=>!x.done).length;
+  let h=`<div class="card"><b>待辦事項 ${pending.length+open} 條</b>
+    <div class="muted">行程裡勾選「待訂」的會自動出現在這裡，也可以自己新增待辦；勾選完成會同步給大家</div></div>`;
+  h+=`<div class="group-title">📌 行程待訂（${pending.length}）</div>`;
+  if(!pending.length)h+=`<div class="empty">沒有待訂的行程</div>`;
+  else h+=`<div class="card">`+pending.map(i=>`
+    <div class="pack-row"><input type="checkbox" onchange="completePending('${i.id}')" aria-label="完成待訂">
+    <span class="grow" onclick="gotoPendingItem('${i.id}')" style="cursor:pointer"><b>${esc(i.title)}</b><span class="badge coral">待訂</span>
+    <span class="souv-note">${esc(fmtDay(i.date))}${i.time?" "+esc(i.time):""}${i.place?"・"+esc(i.place):""}</span></span>
+    <button class="icon" aria-label="編輯" onclick="editItem('${i.id}')">✎</button></div>`).join("")+`</div>`;
+  h+=`<div class="group-title">✅ 我的待辦（${open}/${mine.length}）</div>`;
+  if(!mine.length)h+=`<div class="empty">還沒有待辦，點右下角新增</div>`;
+  else h+=`<div class="card">`+mine.map(x=>`
+    <div class="pack-row"><input type="checkbox" ${x.done?"checked":""} onchange="toggleTodo('${x.id}')">
+    <span class="grow ${x.done?"done":""}" onclick="editTodo('${x.id}')" style="cursor:pointer">${esc(x.title)}${x.note?`<span class="souv-note">${esc(x.note)}</span>`:""}</span>
+    <button class="icon" aria-label="編輯" onclick="editTodo('${x.id}')">✎</button>
+    <button class="icon" aria-label="刪除" onclick="delTodo('${x.id}')">✕</button></div>`).join("")+`</div>`;
+  return h;
+}
+function completePending(id){
+  const i=(trip().items||[]).find(x=>x.id===id);if(!i)return;
+  i.pending=false;save();render();
+}
+function gotoPendingItem(id){
+  const i=(trip().items||[]).find(x=>x.id===id);if(!i)return;
+  view.tab="items";view.day=i.date;render();window.scrollTo(0,0);
+}
+function addTodo(){editTodo(null);}
+function editTodo(id){
+  const t=trip();if(!Array.isArray(t.todos))t.todos=[];
+  const x=id?t.todos.find(v=>v.id===id):{title:"",note:""};
+  if(!x)return;
+  openModal(`<h2>${id?"編輯":"新增"}待辦</h2>
+   <label>標題</label><input id="f_todo_title" value="${esc(x.title)}" placeholder="例：訂機場接送">
+   <label>備註</label><input id="f_todo_note" value="${esc(x.note||"")}" placeholder="可留空">
+   <div class="actions"><button onclick="closeModal()">取消</button>
+   <button class="primary" onclick="saveTodo('${id||""}')">${id?"儲存":"新增"}</button></div>`);
+}
+function saveTodo(id){
+  const title=val("f_todo_title");if(!title){alert("請填標題");return;}
+  const t=trip();if(!Array.isArray(t.todos))t.todos=[];
+  if(id){const x=t.todos.find(v=>v.id===id);if(x){x.title=title;x.note=val("f_todo_note");}}
+  else t.todos.push({id:uid(),title,note:val("f_todo_note"),done:false});
+  closeModal();save();render();
+}
+function toggleTodo(id){
+  const t=trip();const x=(Array.isArray(t.todos)?t.todos:[]).find(v=>v.id===id);
+  if(x){x.done=!x.done;save();render();}
+}
+function delTodo(id){
+  const t=trip();if(!Array.isArray(t.todos))t.todos=[];
+  t.todos=t.todos.filter(x=>x.id!==id);save();render();
+}
+
 /* ---------- 匯率自動更新 ---------- */
 const FX_CODES={"泰銖":"THB","泰幣":"THB","日圓":"JPY","日元":"JPY","韓元":"KRW","韓幣":"KRW",
  "加幣":"CAD","加拿大幣":"CAD","港幣":"HKD","新幣":"SGD","新加坡幣":"SGD","美元":"USD","美金":"USD",
@@ -2568,7 +2637,7 @@ function confirmAiImport(){
     if(t.end>cur.end)cur.end=t.end;
     view.day=items[0].date;
   }else{
-    const nt={id:uid(),name:t.name,dest:t.dest,start:t.start,end:t.end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items,souvenirs:[],expenses:[],packing:defaultPacking({dest:t.dest,name:t.name}),aiChat:[],warn:"",dayTitles:{}};
+    const nt={id:uid(),name:t.name,dest:t.dest,start:t.start,end:t.end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items,souvenirs:[],expenses:[],packing:defaultPacking({dest:t.dest,name:t.name}),aiChat:[],warn:"",dayTitles:{},todos:[]};
     state.trips.push(nt);view.tripId=nt.id;view.tab="items";view.day=items[0].date;
   }
   importState.result=null;closeModal();save();render();
@@ -2763,6 +2832,7 @@ function fabAction(){
   else if(view.tab==="items")editItem(null);
   else if(view.tab==="souv")addSouv();
   else if(view.tab==="pack")addPack();
+  else if(view.tab==="todo")addTodo();
   else if(view.tab==="ai")return;
   else addExpense();
 }
@@ -2857,7 +2927,7 @@ function aiRecommendNewTrip(){
   const name=val("f_name"),dest=val("f_dest"),start=val("f_start"),end=val("f_end");
   if(!dest&&!name){alert("先填目的地（或旅程名稱），AI 才知道要推薦哪裡");return;}
   if(!start||!end||end<start){alert("請先在月曆選好開始與結束日期");tripRange.open=true;renderTripCal();return;}
-  const t={id:uid(),name:name||dest+"之旅",dest:dest||name,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],packing:defaultPacking({dest,name}),aiChat:[],warn:""};
+  const t={id:uid(),name:name||dest+"之旅",dest:dest||name,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],packing:defaultPacking({dest,name}),aiChat:[],warn:"",todos:[]};
   state.trips.push(t);view.tripId=t.id;view.tab="items";view.day=start;save();render();openAiItin();
 }
 function saveTrip(id){
@@ -2865,7 +2935,7 @@ function saveTrip(id){
   if(!name){alert("請填旅程名稱");return;}
   if(!start||!end||end<start){alert("請在月曆選好開始與結束日期");tripRange.open=true;renderTripCal();return;}
   if(id){Object.assign(state.trips.find(x=>x.id===id),{name,dest,start,end});}
-  else state.trips.push({id:uid(),name,dest,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],packing:defaultPacking({dest,name}),aiChat:[],warn:""});
+  else state.trips.push({id:uid(),name,dest,start,end,members:[{id:uid(),name:"我"}],fxName:"外幣",fxRate:1,items:[],souvenirs:[],expenses:[],packing:defaultPacking({dest,name}),aiChat:[],warn:"",todos:[]});
   closeModal();save();render();
 }
 function delTrip(id){
