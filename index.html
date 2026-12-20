@@ -2369,6 +2369,7 @@ async function askAi(){
 function openTrip(id){view.tripId=id;view.tab="items";view.day=null;render();window.scrollTo(0,0);maybeAutoFx(trip());}
 function fabAction(){
   const t=trip();
+  if(!t&&!canSync()&&!auth){openSettings();alert("先註冊或登入帳號，才能建立自己的旅程（資料只屬於你）");return;}
   if(!t)editTrip(null);
   else if(view.tab==="items")editItem(null);
   else if(view.tab==="souv")addSouv();
