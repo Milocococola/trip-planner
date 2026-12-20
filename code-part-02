@@ -1,3 +1,8 @@
+function ocrPhoto_(payload) {
+  if (!geminiKeys_().length) return jsonOut_({ ok: false, error: 'no_ai_key' });
+
+  var mime = String(payload.mime || 'image/jpeg');
+  if (['image/jpeg', 'image/png', 'image/webp'].indexOf(mime) < 0) {
     return jsonOut_({ ok: false, error: '不支援的圖片格式' });
   }
   var b64 = String(payload.data || '');
@@ -143,8 +148,3 @@ function importItinerary_(payload) {
       return jsonOut_({ ok: false, error: 'gemini_bad_json' });
     }
     var dateRe = /^\d{4}-\d{2}-\d{2}$/, timeRe = /^\d{2}:\d{2}$/;
-    var items = [];
-    r.items.slice(0, 200).forEach(function (it) {
-      if (!it || !dateRe.test(String(it.date || '')) || !String(it.title || '').trim()) return;
-      items.push({
-        date: String(it.date),

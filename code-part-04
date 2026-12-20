@@ -1,3 +1,8 @@
+  var user = findLedgerUser_(readLedgerUsers_(), username);
+  if (!user || user.disabled || !user.tokenHash) return null;
+  var given = sha256Hex_(String(token));
+  var hashes = user.tokenHash.split(',');
+  for (var i = 0; i < hashes.length; i++) {
     if (constEq_(given, hashes[i])) return user;
   }
   return null;
@@ -143,8 +148,3 @@ function writeLedgerData_(username, ledger) {
  */
 function tripAccountGet_(payload) {
   var user = ledgerAuth_(payload.username, payload.token);
-  if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
-  var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    var data = readChunkedData_(TRIP_ACCOUNT_SHEET, user.username);

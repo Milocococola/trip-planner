@@ -1,3 +1,8 @@
+  lock.waitLock(10000);
+  try {
+    if (keyOk_(key)) {
+      var data = readMasterData_() || { trips: [] };
+      data.mode = 'master';
       return jsonOut_(data);
     }
     var found = findShareTrip_(key);
@@ -143,8 +148,3 @@ function translateWithGemini_(payload) {
  * 兩把都未設定回 no_ai_key，前端改用 Tesseract 備援。
  * 注意：不要加 generationConfig，此模型曾因此回 400。
  */
-function ocrPhoto_(payload) {
-  if (!geminiKeys_().length) return jsonOut_({ ok: false, error: 'no_ai_key' });
-
-  var mime = String(payload.mime || 'image/jpeg');
-  if (['image/jpeg', 'image/png', 'image/webp'].indexOf(mime) < 0) {

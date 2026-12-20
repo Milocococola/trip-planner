@@ -1,3 +1,8 @@
+  if (!user) return jsonOut_({ ok: false, error: 'unauthorized' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var data = readChunkedData_(TRIP_ACCOUNT_SHEET, user.username);
     if (!data || !Array.isArray(data.trips)) data = { trips: [] };
     return jsonOut_({ ok: true, data: data, mode: 'account' });
   } finally {
@@ -143,8 +148,3 @@ function ledgerAdminDisable_(payload) {
     if (target.username === admin.username) {
       return jsonOut_({ ok: false, error: 'cannot_disable_self' });
     }
-    var disabled = payload.disabled === true;
-    setUserCell_(target, 6, disabled);
-    if (disabled) setUserCell_(target, 4, ''); // 停用即撤銷所有登入
-    return jsonOut_({ ok: true, disabled: disabled });
-  } finally {

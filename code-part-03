@@ -1,3 +1,8 @@
+    var items = [];
+    r.items.slice(0, 200).forEach(function (it) {
+      if (!it || !dateRe.test(String(it.date || '')) || !String(it.title || '').trim()) return;
+      items.push({
+        date: String(it.date),
         time: timeRe.test(String(it.time || '')) ? String(it.time) : '',
         title: String(it.title).trim().slice(0, 120),
         place: String(it.place || '').trim().slice(0, 200),
@@ -143,8 +148,3 @@ function issueToken_(user) {
 /** 以帳號+token 驗證；成功回使用者物件，失敗/停用回 null。 */
 function ledgerAuth_(username, token) {
   if (!username || !token) return null;
-  var user = findLedgerUser_(readLedgerUsers_(), username);
-  if (!user || user.disabled || !user.tokenHash) return null;
-  var given = sha256Hex_(String(token));
-  var hashes = user.tokenHash.split(',');
-  for (var i = 0; i < hashes.length; i++) {

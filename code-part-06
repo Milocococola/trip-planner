@@ -1,3 +1,8 @@
+    var disabled = payload.disabled === true;
+    setUserCell_(target, 6, disabled);
+    if (disabled) setUserCell_(target, 4, ''); // 停用即撤銷所有登入
+    return jsonOut_({ ok: true, disabled: disabled });
+  } finally {
     lock.releaseLock();
   }
 }
@@ -10,6 +15,37 @@
  * AI 問答：接收 {"key":..., "action":"askAi", ...}，見 askAi_
  * 未帶正確鑰匙一律拒絕（fail closed）。
  */
+
+/* 本機模式訪客 AI 限次：計數存 CacheService（key 含台北日期+anonId+類別），
+ * 日期進 key 所以隔天自動歸零；TTL 用上限 21600 秒（6 小時），
+ * 每次使用刷新，閒置超過 6 小時計數可能提早歸零——防濫用可接受，
+ * 好處是不會像 ScriptProperties 那樣被大量 anonId 灌爆儲存空間。
+ * master/shareKey/帳號直接通過不計數。回傳 null=通過，否則錯誤字串。 */
+function anonAiGate_(payload) {
+  if (keyOk_(payload.key) || ledgerAuth_(payload.username, payload.token) ||
+      findShareTrip_(payload.key)) {
+    return null; // 已授權身分：無限次
+  }
+  if (payload.action === 'uploadPhoto') return 'unauthorized';
+  var anonId = String(payload.anonId || '');
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(anonId)) return 'unauthorized';
+  var isImport = payload.action === 'importItinerary';
+  var limit = isImport ? 3 : 10;
+  var day = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  var cacheKey = 'anonai:' + day + ':' + anonId + ':' + (isImport ? 'import' : 'ai');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var cache = CacheService.getScriptCache();
+    var count = parseInt(cache.get(cacheKey) || '0', 10) || 0;
+    if (count >= limit) return 'anon_limit';
+    cache.put(cacheKey, String(count + 1), 21600);
+    return null;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function doPost(e) {
   try {
     var body = (e && e.postData && e.postData.contents) || '';
@@ -30,14 +66,12 @@ function doPost(e) {
       case 'tripAccountGet': return tripAccountGet_(payload);
       case 'tripAccountSave': return tripAccountSave_(payload);
     }
-    /* 照片/AI 類：master 鑰匙、任一趟 shareKey、帳號+token 任一通過即可 */
+    /* 照片/AI 類：master/shareKey/帳號無限次；本機訪客帶 anonId 限次 */
     if (payload.action === 'uploadPhoto' || payload.action === 'ocrPhoto' ||
         payload.action === 'translate' || payload.action === 'askAi' ||
         payload.action === 'importItinerary') {
-      if (!keyOk_(payload.key) && !ledgerAuth_(payload.username, payload.token) &&
-          !findShareTrip_(payload.key)) {
-        return jsonOut_({ ok: false, error: 'unauthorized' });
-      }
+      var gateErr = anonAiGate_(payload);
+      if (gateErr) return jsonOut_({ ok: false, error: gateErr });
       if (payload.action === 'uploadPhoto') return uploadPhoto_(payload);
       if (payload.action === 'ocrPhoto') return ocrPhoto_(payload);
       if (payload.action === 'translate') return translateWithGemini_(payload);

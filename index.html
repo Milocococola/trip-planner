@@ -679,8 +679,19 @@ const ownerId=()=>usingAccount()?"account:"+auth.username:"key:"+accessKey;
 const ownerHash=()=>{let h=0;const o=ownerId();for(let i=0;i<o.length;i++)h=(h*31+o.charCodeAt(i))>>>0;return h.toString(36);};
 const dataKey=()=>LS_DATA+":"+ownerHash();
 const dirtyKey=()=>LS_DIRTY+":"+ownerHash();
-/* AI/照片 action 帶的身分：帳號模式帶 username+token，否則帶鑰匙 */
-const authFields=()=>usingAccount()?{username:auth.username,token:auth.token}:{key:accessKey};
+/* 本機模式裝置 id：無鑰匙無帳號時帶給後端算 AI 免費次數（每天匯入3次、
+   其他AI共10次）。只是一串隨機字，不含個人資料；清瀏覽資料會換新。 */
+const anonId=(()=>{let id="";try{id=localStorage.getItem("tripPlannerAnonId")||"";}catch(e){}
+  if(!/^[A-Za-z0-9_-]{16,64}$/.test(id)){
+    id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():
+      "anon-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,14);
+    try{localStorage.setItem("tripPlannerAnonId",id);}catch(e){}}
+  return id;})();
+/* AI/照片 action 帶的身分：帳號帶 username+token，有鑰匙帶鑰匙，
+   本機模式帶 anonId（後端限次） */
+const authFields=()=>usingAccount()?{username:auth.username,token:auth.token}
+  :accessKey?{key:accessKey}:{anonId};
+const ANON_LIMIT_MSG="今天免費 AI 次數用完了，註冊帳號可以無限用。";
 let view={tripId:null,tab:"items",day:null};
 try{const _v=JSON.parse(localStorage.getItem("tripPlannerView")||"null");if(_v&&typeof _v==="object")view={tripId:_v.tripId||null,tab:_v.tab||"items",day:_v.day||null};}catch(e){}
 let saveTimer=null;
@@ -1163,7 +1174,7 @@ async function prepareOcrImage(file){
   return c.toDataURL("image/jpeg",0.92);
 }
 async function uploadPhoto(dataUrl,signal){
-  if(!syncUrl||!canSync())throw new Error("no-sync");
+  if(!syncUrl||!canSync())throw new Error("no-sync"); // 本機模式不存雲端照片，辨識照常
   const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},signal,
     body:JSON.stringify({...authFields(),action:"uploadPhoto",
       name:"trip-"+new Date().toISOString().replace(/[:.]/g,"-")+".jpg",
@@ -1250,7 +1261,7 @@ function isMostlyForeign(text){
 async function translateWithAi(text){
   const q=String(text||"").trim().slice(0,200);
   if(!q)throw new Error("translate-input");
-  if(!syncUrl||!canSync())throw new Error("no_sync_key");
+  if(!syncUrl)throw new Error("no_sync_key");
   const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
     body:JSON.stringify({...authFields(),action:"translate",text:q})});
   if(!r.ok)throw new Error("ai-translate-"+r.status);
@@ -1305,6 +1316,7 @@ function aiFailReason(e){
   if(m==="no_ai_key")return "後端還沒讀到 GEMINI_KEY";
   if(m==="no_sync_key")return "這台裝置還沒帶同步鑰匙，請用分享連結開啟";
   if(m==="unauthorized")return "同步鑰匙不正確";
+  if(m==="anon_limit")return ANON_LIMIT_MSG;
   return "AI 翻譯暫時失敗（"+m+"）";
 }
 async function testAiTranslate(){
@@ -1695,7 +1707,7 @@ async function translateReceiptItems(pend){
    後端未設定 GEMINI_KEY（no_ai_key）或辨識失敗就丟錯，呼叫端改走
    Tesseract 備援。送 1600px 壓縮圖：800px 上傳圖對小字收據太糊。 */
 async function ocrPhotoAi(kind,dataUrl){
-  if(!syncUrl||!canSync())throw new Error("no_sync_key");
+  if(!syncUrl)throw new Error("no_sync_key");
   const t=trip();
   const r=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
     body:JSON.stringify({...authFields(),action:"ocrPhoto",
@@ -1802,10 +1814,11 @@ async function onPhotoPicked(kind,input){
   }catch(e){
     if(pendingPhoto[kind]!==pend)return;
     aiDone=false;
+    if(String(e&&e.message||e)==="anon_limit")pend.anonLimit=true;
   }
   if(!aiDone){
   const langInfo=ocrLangForTrip(trip(),selectedOcrLang[kind]);
-  photoStatus(kind,"AI 辨識未完成，改用手機端辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包"+
+  photoStatus(kind,(pend.anonLimit?ANON_LIMIT_MSG+"先":"AI 辨識未完成，")+"改用手機端辨識文字中…（第一次會下載辨識引擎與"+langInfo.label+"語言包"+
     (langInfo.choice==="auto"?"，多語言包下載較久":"")+"，稍等一下）");
   try{
     const text=await runOcrWithRetry(pend.ocrDataUrl||pend.dataUrl,(p,msg)=>{
@@ -2238,7 +2251,7 @@ function ensureData(){
    不是帳號驗證：大家共用同一份同步資料，介面上互相看不到而已。
    舊紀錄沒有 owner，視為未標記，不顯示給任何人。
    照片經後端送 Gemini 回答。 */
-let aiDraft="",aiPhoto=null,aiBusy=false,aiError="",aiPicking=false;
+let aiDraft="",aiPhoto=null,aiBusy=false,aiError="",aiPicking=false,aiLimit=false;
 const AI_CHIPS=["這是什麼？","這道菜是什麼？","這個值得買嗎？","幫我翻譯這張照片","附近有什麼推薦？"];
 /* 每人保留最新 20 筆（未標記的舊紀錄也最多留 20 筆），不影響別人 */
 function trimAiChatList(list){
@@ -2305,9 +2318,11 @@ function aiHtml(t){
     ${aiPhoto?`<div class="ai-photo-preview"><img src="${aiPhoto}" alt="待提問照片">
       <button class="ai-photo-remove" onclick="removeAiPhoto()">✕ 移除照片</button></div>`:""}
     <div class="chip-row">${AI_CHIPS.map(c=>`<button class="chip" onclick="aiChip('${c}')">${c}</button>`).join("")}</div>
+    <p class="hint">也可以直接貼上圖片問 AI。</p>
     <label>你的問題</label>
     <textarea id="ai_q" placeholder="例：這張菜單有什麼推薦？這個藥妝值得買嗎？" oninput="aiDraft=this.value">${esc(aiDraft)}</textarea>
     ${aiError?`<div class="ocr-status warn-text">${esc(aiError)}</div>`:""}
+    ${aiLimit?`<button class="primary" style="width:100%;margin-bottom:10px" onclick="openSettings()">去註冊/登入帳號</button>`:""}
     <button class="primary ai-send" id="ai_send" ${aiBusy?"disabled":""} onclick="askAi()">${aiBusy?"AI 思考中…":"送出問 AI"}</button>
   </div>`;
   return h;
@@ -2327,6 +2342,22 @@ async function aiPhotoChosen(input){
   render();
 }
 function removeAiPhoto(){aiPhoto=null;render();}
+/* AI 分頁也可直接貼上圖片（只有圖片才攔截，貼文字不受影響） */
+document.addEventListener("paste",async e=>{
+  if(view.tab!=="ai"||!trip()||$("#modalBg").classList.contains("open"))return;
+  if(!document.getElementById("ai_q"))return;
+  const items=(e.clipboardData&&e.clipboardData.items)||[];
+  for(const it of items){
+    if(it.type&&it.type.indexOf("image/")===0){
+      e.preventDefault();
+      const f=it.getAsFile();if(!f)return;
+      aiDraft=document.getElementById("ai_q")?.value||aiDraft;aiError="";
+      try{aiPhoto=await compressImage(f,1600);}
+      catch(err){aiPhoto=null;aiError="貼上的圖片讀不了，換一張試試";}
+      render();return;
+    }
+  }
+});
 function clearAiChat(){
   const t=trip();if(!t)return;
   const identity=aiIdentity(t);if(!identity)return;
@@ -2347,8 +2378,8 @@ async function askAi(){
   if(!identity){aiPicking=true;aiError="請先選擇你的身分";render();return;}
   const q=(aiDraft||"").trim()||(aiPhoto?"這是什麼？":"");
   if(!q){aiError="請先輸入問題，或拍一張照片";render();return;}
-  if(!syncUrl||!canSync()){aiError="需要用分享連結開啟，或先登入帳號，才能使用 AI";render();return;}
-  aiBusy=true;aiError="";render();
+  if(!syncUrl){aiError="目前離線，連上網路才能使用 AI";render();return;}
+  aiBusy=true;aiError="";aiLimit=false;render();
   const recent=aiOwnChat(t,identity).slice(-3)
     .map(m=>"問："+m.q+" 答："+String(m.a).slice(0,200)).join("；");
   const context="旅程「"+t.name+"」，目的地 "+t.dest+"，日期 "+t.start+" ～ "+t.end+
@@ -2368,7 +2399,9 @@ async function askAi(){
     save();
   }catch(e){
     const msg=String(e&&e.message||e);
+    aiLimit=msg==="anon_limit";
     aiError=msg==="no_ai_key"?"AI 尚未設定：後端還沒設定 Gemini 金鑰（GEMINI_KEY），請先完成設定"
+      :msg==="anon_limit"?ANON_LIMIT_MSG+"問題和照片都還留著。"
       :msg==="unauthorized"?"鑰匙不正確，請用分享連結重新開啟"
       :"AI 回答失敗（"+msg+"），問題和照片都還留著，可再送一次";
   }finally{
@@ -2421,22 +2454,17 @@ async function importTripByKey(){
 /* ===== AI 一鍵匯入行程：文字/圖片 → 後端 Gemini 解析 → 預覽確認才寫入 ===== */
 let importState={intoTrip:false,text:"",img:"",busy:false,error:"",result:null};
 function openAiImport(intoTrip){
-  if(!canSync()){ // 訪客/本機模式沒有 AI 授權，先講清楚不要填完才失敗
-    openModal(`<h2>🤖 AI 匯入行程</h2>
-     <p class="muted">AI 匯入需要登入帳號（或用分享連結開啟）才能使用，本機模式沒有 AI 功能。</p>
-     <p class="muted">到設定註冊/登入帳號後，就能貼上行程文字或拍行程表照片，讓 AI 自動整理成旅程。</p>
-     <div class="actions"><button onclick="closeModal()">取消</button>
-     <button class="primary" onclick="openSettings()">去註冊/登入</button></div>`);
-    return;
-  }
-  importState={intoTrip:!!intoTrip,text:"",img:"",busy:false,error:"",result:null};
+  /* 本機模式也能用：後端以 anonId 限次（每天匯入 3 次），超限再提示註冊 */
+  importState={intoTrip:!!intoTrip,text:"",img:"",busy:false,error:"",result:null,limit:false};
   renderAiImport();
 }
 function renderAiImport(){
   const st=importState;
   if(st.result){renderImportPreview();return;}
+  document.removeEventListener("paste",onImportPaste);
+  document.addEventListener("paste",onImportPaste);
   openModal(`<h2>🤖 AI 匯入行程</h2>
-   <p class="muted">${st.intoTrip?"解析出的行程會加進目前這趟旅程。":"解析後會建立一趟新旅程。"}貼上行程文字、訂票資訊，或拍行程表照片（可同時），AI 會整理成行程，先預覽確認才會寫入。</p>
+   <p class="muted">${st.intoTrip?"解析出的行程會加進目前這趟旅程。":"解析後會建立一趟新旅程。"}貼上行程文字、訂票資訊，或拍行程表照片（可同時），也可以直接貼上圖片，AI 會整理成行程，先預覽確認才會寫入。</p>
    <label>行程文字</label>
    <textarea id="import_text" placeholder="例如：12/22 13:25 台北飛曼谷，住 Asoke 飯店；12/23 大皇宮、臥佛寺…">${esc(st.text)}</textarea>
    <div class="actions">
@@ -2445,6 +2473,7 @@ function renderAiImport(){
    </div>
    ${st.img?`<img src="${st.img}" style="width:100%;border-radius:14px;margin:8px 0" alt="行程照片"><div class="actions"><button onclick="importState.img='';renderAiImport()">移除照片</button></div>`:""}
    ${st.error?`<p class="muted" style="color:var(--coral);font-weight:700">${esc(st.error)}</p>`:""}
+   ${st.limit?`<div class="actions"><button class="primary" onclick="openSettings()">去註冊/登入帳號</button></div>`:""}
    <div class="actions"><button onclick="closeModal()">取消</button>
    <button class="primary" ${st.busy?"disabled":""} onclick="runAiImport()">${st.busy?"AI 解析中…":"🤖 AI 解析"}</button></div>
    <p class="hint">文字和照片會送到 Google Gemini 解析，證件不要拍。</p>`);
@@ -2457,11 +2486,26 @@ async function importPhoto(input){
   catch(e){importState.error="照片讀取失敗，換一張再試。";}
   renderAiImport();
 }
+/* 貼上圖片：匯入視窗開著時有效（renderAiImport 掛上、closeModal 移除）。
+   剪貼簿只有圖片才攔截，貼文字進 textarea 不受影響。 */
+async function onImportPaste(e){
+  const items=(e.clipboardData&&e.clipboardData.items)||[];
+  for(const it of items){
+    if(it.type&&it.type.indexOf("image/")===0){
+      e.preventDefault();
+      const f=it.getAsFile();if(!f)return;
+      importState.text=document.getElementById("import_text")?.value||importState.text;
+      try{importState.img=await compressImage(f,1600);importState.error="";}
+      catch(err){importState.error="貼上的圖片讀不了，換一張再試。";}
+      renderAiImport();return;
+    }
+  }
+}
 async function runAiImport(){
   const st=importState;
   st.text=document.getElementById("import_text")?.value.trim()||"";
   if(!st.text&&!st.img){st.error="先貼上行程文字，或拍一張行程表照片。";renderAiImport();return;}
-  st.busy=true;st.error="";renderAiImport();
+  st.busy=true;st.error="";st.limit=false;renderAiImport();
   try{
     const body={...authFields(),action:"importItinerary",text:st.text};
     if(st.img){body.imageBase64=st.img.split(",")[1]||"";body.mime="image/jpeg";}
@@ -2472,7 +2516,9 @@ async function runAiImport(){
   }catch(e){
     st.busy=false;
     const m=String(e.message||e);
-    st.error=m==="unauthorized"?"登入狀態失效，請重新登入帳號或用分享連結開啟再試。"
+    st.limit=m==="anon_limit";
+    st.error=m==="anon_limit"?ANON_LIMIT_MSG+"文字和照片都還在，註冊後按「AI 解析」就能繼續。"
+      :m==="unauthorized"?"登入狀態失效，請重新登入帳號或用分享連結開啟再試。"
       :m==="no_items"?"AI 看不出行程內容，換一段更完整的文字或更清楚的照片再試。"
       :(m.includes("gemini_http_503")||m.includes("gemini_http_429"))?"AI 現在忙碌中，等一下按「AI 解析」重試，文字和照片都還在。"
       :"解析失敗（網路或 AI 問題），文字和照片都還在，按「AI 解析」重試。";
@@ -2535,7 +2581,7 @@ function saveDayTitle(){
   closeModal();save();render();
 }
 function openModal(html){const b=$("#modalBox");b.innerHTML=html;$("#modalBg").classList.add("open");b.scrollTop=0;requestAnimationFrame(()=>{b.scrollTop=0;});}
-function closeModal(){$("#modalBg").classList.remove("open");}
+function closeModal(){$("#modalBg").classList.remove("open");document.removeEventListener("paste",onImportPaste);}
 $("#modalBg").addEventListener("click",e=>{if(e.target.id==="modalBg")closeModal();});
 const val=id=>document.getElementById(id).value.trim();
 
