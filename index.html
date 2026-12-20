@@ -702,6 +702,7 @@ async function pushRemote(quiet){
     if(!r.ok)throw new Error(r.status);
     const res=await r.json();
     if(!res||res.ok!==true)throw new Error(res&&res.error||"sync");
+    for(const lt of (state.trips||[])){if(lt.linkedShareKey){try{await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:lt.linkedShareKey,data:{trips:[lt]}})});}catch(e){}}}
     if(dirtyTs()===tsAtStart){try{localStorage.removeItem(dirtyKey());}catch(e){}setSync("","已同步 ✓");}
     else{save();} // 推送期間又有新修改，繼續同步最新版
     return true;
@@ -741,6 +742,7 @@ async function loadRemote(quiet){
       if(data&&data.ok===false)throw new Error(data.error||"sync");
     }
     if(isDirty()){await pushRemote();return;} // 拉取期間使用者改了資料，改推本機
+    if(data&&Array.isArray(data.trips)){for(const lt of data.trips){if(lt.linkedShareKey){try{const rr=await fetch(syncUrl+(syncUrl.includes("?")?"&":"?")+"k="+encodeURIComponent(lt.linkedShareKey));const dd=await rr.json();if(dd&&Array.isArray(dd.trips)&&dd.trips.length===1){const fresh=dd.trips[0];fresh.linkedShareKey=lt.linkedShareKey;Object.assign(lt,fresh);}}catch(e){}}}}
     /* 模式由後端回應決定（舊後端沒回 mode 時視為 master，行為不變） */
     syncMode=data.mode==="trip"?"trip":data.mode==="account"?"account":"master";
     try{localStorage.setItem(LS_MODE,syncMode);}catch(e){}
@@ -870,7 +872,7 @@ function listHtml(){
 function tripHtml(t){
   const tabs=[["items","行程"],["souv","紀念品"],["split","分帳"],["pack","行李"],["ai","AI"]];
   let h=`<div class="trip-hero"><img src="${coverFor(t)}" alt="${esc(t.dest)}">
-    ${syncMode==="trip"?"":`<button class="hero-btn left" onclick="view.tripId=null;render()">← 旅程列表</button>`}
+    ${syncMode==="trip"?`<button class="hero-btn left" onclick="backToHome()">🏠 回主頁</button>`:`<button class="hero-btn left" onclick="view.tripId=null;render()">← 旅程列表</button>`}
     <button class="hero-btn right" onclick="editTrip('${t.id}')">✎ 編輯旅程</button>
     <div class="glass"><div class="kicker">${t.start} ～ ${t.end}・${datesOf(t).length} 天</div>
     <div class="big">${esc(t.name)}</div>
@@ -2381,6 +2383,27 @@ function chooseMode(){
    <div class="actions"><button onclick="closeModal()">取消</button></div>`);
 }
 function chooseLocal(){try{localStorage.setItem("tripPlannerLocalMode","1");}catch(e){}closeModal();editTrip(null);}
+function backToHome(){
+  if(!confirm("回到主頁？這趟旅程的連結還在，之後點連結就能再進來。回主頁後可以註冊帳號或用本機模式建立自己的旅程。"))return;
+  try{localStorage.removeItem(LS_KEY);localStorage.removeItem(LS_MODE);localStorage.removeItem("tripPlannerView");}catch(e){}
+  location.href=location.pathname;
+}
+async function importTripByKey(){
+  const raw=(document.getElementById("f_import")||{}).value||"";const el=document.getElementById("import_result");
+  const m=raw.match(/[#&]k=([^&\s]+)/);const key=m?decodeURIComponent(m[1]):raw.trim();
+  if(!key){if(el)el.textContent="請貼上分享連結或鑰匙。";return;}
+  if(el)el.textContent="匯入中…";
+  try{
+    const r=await fetch(syncUrl+(syncUrl.includes("?")?"&":"?")+"k="+encodeURIComponent(key));
+    const data=await r.json();
+    if(!data||data.ok===false||!Array.isArray(data.trips)||data.trips.length!==1)throw new Error("bad");
+    const t=data.trips[0];t.linkedShareKey=key;
+    const idx=state.trips.findIndex(x=>x.id===t.id);
+    if(idx>=0)state.trips[idx]=t;else state.trips.push(t);
+    save();closeModal();view.tripId=t.id;render();
+    alert("已把「"+t.name+"」加入你的旅程列表，之後會跟原旅程同步。");
+  }catch(e){if(el)el.textContent="匯入失敗，連結或鑰匙不正確。";}
+}
 function fabAction(){
   const t=trip();
   if(!t&&!canSync()&&!auth&&!localMode()){chooseMode();return;}
@@ -2724,6 +2747,11 @@ function openSettings(){
    <div class="actions"><button onclick="accountAuth('ledgerRegister')">註冊新帳號</button>
    <button class="primary" onclick="accountAuth('ledgerLogin')">登入</button></div>
    <p class="muted" id="acc_result"></p>`}
+   <h2 style="margin-top:18px">匯入／匯出旅程</h2>
+   <p class="muted">匯出：到旅程頁按「🔗 分享這趟」複製連結給對方。匯入：把別人給的分享連結（或鑰匙）貼在下面，這趟旅程就會出現在你的主頁，並跟原旅程同步。</p>
+   <label>分享連結或鑰匙</label><input id="f_import" placeholder="貼上分享連結">
+   <div class="actions"><button class="primary" onclick="importTripByKey()">匯入這趟旅程</button></div>
+   <p class="muted" id="import_result"></p>
    ${accessKey&&syncMode==="master"?`<h2 style="margin-top:18px">分享給家人（完整權限）</h2>
    <p class="muted">下面這個連結是<b>完整權限</b>：拿到的人看得到全部旅程、也能編輯，只傳給家人，不要公開貼。只想分享某一趟，請到那趟行程頁按「🔗 分享這趟」。</p>
    <input id="f_share" value="${esc(familyShareLink())}" readonly onclick="this.select()">
