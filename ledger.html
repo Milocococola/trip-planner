@@ -53,7 +53,7 @@ main{max-width:760px;margin:0 auto;padding:12px}
 .keypad button.wide{grid-column:span 2}
 #amountDisp .expr{display:block;font-size:15px;color:var(--muted);font-weight:800;min-height:18px}
 .entry .acts{flex:0 0 auto;display:flex;gap:5px}
-.entry .acts button{border:1px solid var(--border);background:#fff;border-radius:9px;padding:7px 9px;font-size:13.5px;font-weight:900;cursor:pointer;color:var(--teal);white-space:nowrap}
+.entry .acts button{border:1px solid var(--border);background:#fff;border-radius:8px;padding:3px 7px;font-size:14px;line-height:1.2;font-weight:900;cursor:pointer;color:var(--teal);white-space:nowrap}
 .entry .acts button.del{color:var(--coral)}
 .ocrItem select{flex:1;min-width:0;padding:11px 8px;border:1px solid var(--border);border-radius:10px;font-size:16px;background:#fff;color:var(--ink)}
 .fileHidden{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -349,7 +349,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v31 2026-12-17";
+const VERSION="v32 2026-12-22";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -745,16 +745,16 @@ function recordHtml(){
     </div>
   </div>`;
 }
-function entryHtml(e){
-  const sub=[e.date.slice(5).replace("-","/"),e.store,e.note].filter(Boolean).join("・");
+function entryHtml(e,showDate){
+  const sub=[showDate?e.date.slice(5).replace("-","/"):"",e.store,e.note].filter(Boolean).join("・");
   return `<div class="entry ${e.type==="income"?"inc":"exp"}" onclick="editEntry('${e.id}')">
     ${e.photo?`<img src="${esc(e.photo)}" alt="">`:""}
     <span class="cat">${esc(e.category)}</span>
     <span class="sub">${esc(sub)}</span>
     <span class="amt">${e.type==="income"?"+":"−"}${fmt(e.amount)}</span>
     <span class="acts">
-      <button onclick="event.stopPropagation();editEntry('${e.id}')">修改</button>
-      <button class="del" onclick="event.stopPropagation();deleteEntry('${e.id}')">刪除</button>
+      <button aria-label="修改" title="修改" onclick="event.stopPropagation();editEntry('${e.id}')">✎</button>
+      <button class="del" aria-label="刪除" title="刪除" onclick="event.stopPropagation();deleteEntry('${e.id}')">✕</button>
     </span>
   </div>`;
 }
@@ -1108,7 +1108,7 @@ function dailyDetail(date,cat,type){
   const[,mo,d]=date.split("-");
   openModal(`<h2>${+mo}月${+d}日${cat?"・"+esc(cat):""}明細</h2>
     <div class="statusLine">共 ${list.length} 筆${exp?"・支出 <b>$"+fmt(exp)+"</b>":""}${inc?"・收入 <b>$"+fmt(inc)+"</b>":""}</div>
-    ${list.length?list.map(entryHtml).join(""):'<div class="empty">沒有紀錄</div>'}
+    ${list.length?list.map(e=>entryHtml(e,true)).join(""):'<div class="empty">沒有紀錄</div>'}
     <div class="btnRow"><button class="btn" onclick="closeModal()">← 返回日報</button></div>`);
 }
 function ledgerHtml(){
@@ -1474,7 +1474,7 @@ function searchResultsHtml(){
   let body="";
   if(!keywords.length)body='<div class="empty">輸入關鍵字搜尋全部紀錄<br>金額、備註、類別、店家、日期都可以<br>多個關鍵字用空格分開，全部都要符合</div>';
   else if(!results.length)body='<div class="empty">找不到符合「'+esc(q)+'」的紀錄</div>';
-  else body=shown.map(entryHtml).join("")+
+  else body=shown.map(e=>entryHtml(e,true)).join("")+
     (results.length>shown.length?`<button class="btn ghost wide" onclick="view.searchLimit+=200;updateSearchResults()">顯示更多（已顯示 ${shown.length} / ${results.length} 筆）</button>`:"");
   return (keywords.length?`<div class="searchSummary">共 <b>${results.length}</b> 筆・支出合計 <b style="color:var(--coral)">${fmt(exp)}</b>・收入合計 <b style="color:var(--blue)">${fmt(inc)}</b></div>`:"")+body;
 }
