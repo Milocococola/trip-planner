@@ -349,7 +349,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v32 2026-12-22";
+const VERSION="v33 2026-12-22";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -692,7 +692,7 @@ function recordHtml(){
   <div class="topWin">
     <div class="topMain">
       ${dayList.length?`<div class="dayTotal">${y}年${m}月${d}日・支出 ${fmt(dExp)}${dInc?"・收入 "+fmt(dInc):""}</div>
-        <div class="topEntries">${dayList.map(entryHtml).join("")}</div>`
+        <div class="topEntries">${dayList.map(e=>entryHtml(e)).join("")}</div>`
       :`<div class="topEmpty"><div>${y}年${m}月${d}日星期${"日一二三四五六"[new Date(y,m-1,d).getDay()]}</div><div>紀錄為空</div></div>`}
     </div>
     <div class="dateRail">
