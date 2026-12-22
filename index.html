@@ -2420,10 +2420,10 @@ function aiHtml(t){
   }
   h+=`<div class="card">
     <div class="ai-photo-row">
-      <button class="photo-btn ai-camera-btn" onclick="document.getElementById('ai_camera').click()">📷 拍照</button>
+      <label class="photo-btn ai-camera-btn" style="text-align:center;cursor:pointer">📷 拍照<input type="file" id="ai_camera" accept="image/*" capture="environment" style="display:none" onchange="aiPhotoChosen(this)"></label>
       <button class="photo-btn ai-album-btn" onclick="document.getElementById('ai_file').click()">🖼 從相簿選</button>
     </div>
-    <input type="file" id="ai_camera" accept="image/*" capture="environment" style="display:none" onchange="aiPhotoChosen(this)">
+    ${/Line\/|FBAN|FBAV|Instagram/.test(navigator.userAgent)?`<p class="hint">你在 LINE／FB 裡面開，拍照可能會跳成選相簿。點右上角 ⋯ →「用預設瀏覽器開啟」，或複製連結貼到 Chrome 開，就能直接拍照。<button class="small ghost" onclick="copyCurrentLink(this)">複製連結</button></p>`:""}
     <input type="file" id="ai_file" accept="image/*" style="display:none" onchange="aiPhotoChosen(this)">
     ${aiPhoto?`<div class="ai-photo-preview"><img src="${aiPhoto}" alt="待提問照片">
       <button class="ai-photo-remove" onclick="removeAiPhoto()">✕ 移除照片</button></div>`:""}
@@ -2452,6 +2452,10 @@ async function aiPhotoChosen(input){
   render();
 }
 function removeAiPhoto(){aiPhoto=null;render();}
+async function copyCurrentLink(btn){
+  try{await navigator.clipboard.writeText(location.href);btn.textContent="已複製 ✓";}
+  catch(e){btn.textContent="複製失敗，請用右上角選單開啟";}
+}
 /* AI 分頁也可直接貼上圖片（只有圖片才攔截，貼文字不受影響） */
 document.addEventListener("paste",async e=>{
   if(view.tab!=="ai"||!trip()||$("#modalBg").classList.contains("open"))return;
