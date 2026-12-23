@@ -349,7 +349,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v35 2026-12-23";
+const VERSION="v36 2026-12-23";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -672,6 +672,8 @@ function render(){
       if(sel)sel.scrollIntoView({block:"center"});
     }
     initDayWheel();
+    const te=document.querySelector(".topEntries");
+    if(te)te.scrollTop=te.scrollHeight;
   }
 }
 function recordHtml(){
