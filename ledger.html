@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant-TW">
+<html lang="zh-Hant-TW" style="background:#000">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="記帳工具">
 <link rel="manifest" href="ledger-manifest.json">
 <link rel="apple-touch-icon" href="icon-ledger-192.png">
@@ -339,7 +339,7 @@ input,select,textarea{font-size:16px!important}
   <h1>🧾 記帳工具</h1>
   <div id="syncStatus">載入中…</div>
 </header>
-<main id="app"></main>
+<main id="app"><div style="padding:28px 18px;color:#8e8e93;font-weight:700">載入記帳工具…</div></main>
 <nav class="tabs" id="tabs"></nav>
 <div id="modalRoot"></div>
 <div class="toast" id="toast"></div>
@@ -349,7 +349,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v33 2026-12-22";
+const VERSION="v34 2026-12-23";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
