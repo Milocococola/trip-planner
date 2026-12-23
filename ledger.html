@@ -349,7 +349,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v34 2026-12-23";
+const VERSION="v35 2026-12-23";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -812,7 +812,9 @@ function initDayWheel(){
   const padY=Math.max(0,(w.clientHeight-DAY_H)/2);
   w.style.paddingTop=padY+"px";w.style.paddingBottom=padY+"px";
   w.scrollTop=(dateParts().d-1)*DAY_H;
-  requestAnimationFrame(()=>{setTimeout(()=>{dayWheelInit=false;},50);});
+  /* iOS scroll-snap 會在版面穩定後再吸附一次，50ms 太短會被當成使用者捲動跳到下一天；
+     拉長到 600ms 並在結束時校正回正確位置 */
+  setTimeout(()=>{w.scrollTop=(dateParts().d-1)*DAY_H;dayWheelInit=false;},600);
   w.onscroll=()=>{
     if(dayWheelInit)return;
     clearTimeout(dayScrollTimer);
