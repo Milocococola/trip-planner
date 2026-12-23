@@ -122,6 +122,8 @@ nav.tabs .tabBadge{position:absolute;top:1px;left:50%;transform:translateX(-38%)
 .modal{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
 .modal h2{font-size:19px}
 .field{margin-bottom:11px}
+.fieldRow{display:flex;gap:10px}.fieldRow .field{flex:1;min-width:0}.fieldRow .field.cur{flex:0 0 132px}
+.fxHint{color:#8e8e93;font-size:13px;margin-top:5px;line-height:1.5}
 .field label{display:block;font-size:13px;font-weight:800;color:var(--muted);margin-bottom:4px}
 .field input,.field select{width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;font-size:16px;background:#fff;color:var(--ink)}
 .btnRow{display:flex;gap:9px;margin-top:14px}
@@ -349,7 +351,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v36 2026-12-23";
+const VERSION="v37 2026-12-23";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -911,19 +913,22 @@ function saveEntry(){
   if(amt<=0){toast("先輸入金額");return;}
   let twdAmt=Math.round(amt);
   let note=document.getElementById("f_note").value.trim();
+  let fxFields={};
   if(view.currency!=="TWD"){
-    const twd=convertToTwd(amt,twdPerUnit(view.currency));
+    const per=twdPerUnit(view.currency);
+    const twd=convertToTwd(amt,per);
     if(twd==null){toast("匯率還沒載入，點 ↻ 更新或點匯率手動輸入");return;}
     twdAmt=twd;
+    fxFields={fxCode:view.currency,fxAmount:amt,fxRate:per};
     const orig=origLabel(amt,view.currency);
     note=note?note+"（"+orig+"）":orig;
   }
   if(twdAmt<=0){toast("四捨五入後金額為 0，先輸入金額");return;}
   const L=ledger();
-  L.entries.push({id:uid(),date:view.date||today(),
+  L.entries.push(Object.assign({id:uid(),date:view.date||today(),
     type:view.type,category:view.cat,amount:twdAmt,
     tag:"",
-    note:note,store:"",photo:""});
+    note:note,store:"",photo:""},fxFields));
   touchCat(view.type,view.cat);
   view.amount="";view.note="";persist();render();
   toast(view.currency==="TWD"?"記好了 ✓":"記好了 ✓ NT$"+fmt(twdAmt));
@@ -961,12 +966,15 @@ function twdPerUnit(code){ // 1 單位外幣 = 多少台幣；手動匯率優先
   const r=fxCache&&fxCache.rates&&fxCache.rates[code];
   return r>0?1/r:null;
 }
+function fmtRate(per){
+  if(!per||!isFinite(per))return "?";
+  return per>=0.1?per.toFixed(per>=10?2:4).replace(/0+$/,"").replace(/\.$/,""):per.toPrecision(2);
+}
 function fxRateText(code){
   if(code==="TWD")return "";
   const per=twdPerUnit(code);
   if(per==null)return "匯率?";
-  const shown=per>=0.1?per.toFixed(per>=10?2:4).replace(/0+$/,"").replace(/\.$/,""):per.toPrecision(2);
-  return "1"+curInfo(code).symbol+"≈"+shown+(fxManual[code]>0?"*":"");
+  return "1"+curInfo(code).symbol+"≈"+fmtRate(per)+(fxManual[code]>0?"*":"");
 }
 function fxChipHtml(){
   const code=view.currency;
@@ -1015,11 +1023,86 @@ function editFxRate(){
   render();
 }
 
-/* ---------- 編輯/刪除單筆 ---------- */
+/* ---------- 編輯/刪除單筆 ----------
+   外幣紀錄：amount 存台幣，備註保留原幣金額（新紀錄另存 fxCode/fxAmount/fxRate）。
+   編輯時還原原幣金額讓使用者直接改原幣，存檔用原匯率（舊紀錄以台幣÷原幣推算，
+   與目前匯率差太多視為備註誤判、改用目前匯率）重算台幣，備註原幣金額同步更新。 */
+let editFx=null; // {code,rate,rateSrc,label} label=備註裡原幣金額的原文，存檔時原地替換
+function fxCodeFromSymbol(sym,suffix,amount,twdAmount){
+  if(suffix)return suffix;
+  const uniq={"฿":"THB","₩":"KRW","€":"EUR","HK$":"HKD","S$":"SGD","C$":"CAD","A$":"AUD","₫":"VND","£":"GBP","₱":"PHP","RM":"MYR","Rp":"IDR"};
+  if(uniq[sym])return uniq[sym];
+  const cands=sym==="¥"?["JPY","CNY"]:sym==="$"?["USD","AUD","CAD","SGD","HKD"]:[];
+  if(!cands.length)return null;
+  const implied=amount>0?twdAmount/amount:null;
+  let best=null,bestDiff=Infinity;
+  cands.forEach(c=>{const per=twdPerUnit(c);
+    if(per&&implied){const d=Math.abs(Math.log(implied/per));if(d<bestDiff){bestDiff=d;best=c;}}});
+  return best||cands[0];
+}
+function parseOrigFx(e){
+  const note=e.note||"";
+  const re=/(NT\$|HK\$|S\$|C\$|A\$|฿|¥|₩|\$|€|₫|£|₱|RM|Rp)\s*([0-9][0-9,]*(?:\.[0-9]+)?)(?:\s*(THB|JPY|KRW|USD|EUR|HKD|CNY|SGD|CAD|AUD|VND|GBP|PHP|MYR|IDR))?|\b(THB|JPY|KRW|USD|EUR|HKD|CNY|SGD|CAD|AUD|VND|GBP|PHP|MYR|IDR)\s*([0-9][0-9,]*(?:\.[0-9]+)?)|\b([0-9][0-9,]*(?:\.[0-9]+)?)\s*(THB|JPY|KRW|USD|EUR|HKD|CNY|SGD|CAD|AUD|VND|GBP|PHP|MYR|IDR)\b/g;
+  const hits=[];let m;
+  while((m=re.exec(note))!==null){
+    if(m[1]==="NT$")continue;
+    const amount=parseFloat(String(m[2]||m[5]||m[6]).replace(/,/g,""));
+    if(!(amount>0))continue;
+    const code=m[1]?fxCodeFromSymbol(m[1],m[3],amount,e.amount):(m[4]||m[7]);
+    if(code&&code!=="TWD")hits.push({code:code,amount:amount,label:m[0]});
+  }
+  const last=hits.length?hits[hits.length-1]:null; // 記帳時原幣金額附加在備註最後，取最後一個
+  if(e.fxCode&&e.fxCode!=="TWD"&&+e.fxAmount>0){
+    const amount=+e.fxAmount;
+    const label=(last&&last.code===e.fxCode)?last.label:
+      (note.includes(origLabel(amount,e.fxCode))?origLabel(amount,e.fxCode):null);
+    const rate=+e.fxRate>0?+e.fxRate:(e.amount>0?e.amount/amount:twdPerUnit(e.fxCode));
+    return {code:e.fxCode,amount:amount,rate:rate,rateSrc:"原匯率",label:label};
+  }
+  if(!last)return null;
+  const implied=e.amount>0?e.amount/last.amount:null;
+  const cur=twdPerUnit(last.code);
+  if(cur&&implied&&(implied<cur*0.5||implied>cur*2))return null; // 推算匯率離譜，備註金額不是原幣，照台幣編輯
+  return {code:last.code,amount:last.amount,
+    rate:implied||cur,rateSrc:implied?"原匯率":"目前匯率",label:last.label};
+}
+function editFxHintText(){
+  if(!editFx||editFx.code==="TWD")return "以台幣記帳";
+  const amtEl=document.getElementById("e_amt");
+  const amt=amtEl?parseFloat(amtEl.value):NaN;
+  const twd=convertToTwd(amt,editFx.rate);
+  const c=curInfo(editFx.code);
+  return "≈ "+(twd==null?"NT$ —（匯率未載入）":"NT$"+fmt(twd))+
+    "（1"+c.symbol+"≈"+fmtRate(editFx.rate)+" 台幣，"+editFx.rateSrc+"；備註原幣金額會同步更新）";
+}
+function refreshEditFxHint(){
+  const h=document.getElementById("e_fxHint");if(h)h.textContent=editFxHintText();
+  const l=document.getElementById("e_amtLabel");
+  if(l&&editFx){const c=curInfo(editFx.code);l.textContent="金額（"+c.name+" "+c.symbol+"）";}
+}
+function editCurrencyChanged(code){
+  if(!editFx||code===editFx.code)return;
+  const amtEl=document.getElementById("e_amt");
+  const amt=amtEl?parseFloat(amtEl.value):NaN;
+  if(code==="TWD"){
+    if(editFx.code!=="TWD"&&amt>0&&editFx.rate&&amtEl)amtEl.value=Math.round(amt*editFx.rate);
+    editFx.code="TWD";editFx.rate=1;editFx.rateSrc="";
+  }else{
+    editFx.code=code;editFx.rate=twdPerUnit(code);editFx.rateSrc="目前匯率";
+    fetchFxRates(false).then(()=>{
+      if(editFx&&editFx.code===code&&editFx.rateSrc==="目前匯率"){
+        editFx.rate=twdPerUnit(code);refreshEditFxHint();}});
+  }
+  refreshEditFxHint();
+}
 function editEntry(id){
   const L=ledger(),e=L.entries.find(x=>x.id===id);
   if(!e)return;
+  const fx=parseOrigFx(e);
+  editFx=fx?{code:fx.code,rate:fx.rate,rateSrc:fx.rateSrc,label:fx.label}
+           :{code:"TWD",rate:1,rateSrc:"",label:null};
   const catOpts=t=>L.categories[t].map(c=>`<option ${c===e.category?"selected":""}>${esc(c)}</option>`).join("");
+  const curOpts=CURRENCIES.map(c=>`<option value="${c.code}" ${c.code===editFx.code?"selected":""}>${c.symbol} ${c.code}</option>`).join("");
   openModal(`
     <h2>編輯紀錄</h2>
     ${e.photo?`<img id="ocrPreview" src="${esc(e.photo)}" alt="收據照片">`:""}
@@ -1029,7 +1112,11 @@ function editEntry(id){
         <option value="income" ${e.type==="income"?"selected":""}>收入</option>
       </select></div>
     <div class="field"><label>分類</label><select id="e_cat">${catOpts(e.type)}</select></div>
-    <div class="field"><label>金額</label><input type="number" id="e_amt" inputmode="decimal" step="any" value="${e.amount}"></div>
+    <div class="fieldRow">
+      <div class="field"><label id="e_amtLabel">金額</label><input type="number" id="e_amt" inputmode="decimal" step="any" value="${fx?fx.amount:e.amount}" oninput="refreshEditFxHint()"></div>
+      <div class="field cur"><label>幣別</label><select id="e_cur" onchange="editCurrencyChanged(this.value)">${curOpts}</select></div>
+    </div>
+    <div class="fxHint" id="e_fxHint" style="margin:-5px 0 11px"></div>
     <div class="field"><label>日期</label><input type="date" id="e_date" value="${e.date}"></div>
     <div class="field"><label>店家</label><input type="text" id="e_store" value="${esc(e.store||"")}"></div>
     <div class="field"><label>備註</label><input type="text" id="e_note" value="${esc(e.note||"")}"></div>
@@ -1038,20 +1125,51 @@ function editEntry(id){
       <button class="btn ghost" onclick="closeModal()">取消</button>
       <button class="btn" onclick="updateEntry('${e.id}')">儲存</button>
     </div>`);
+  refreshEditFxHint();
+  if(editFx.code!=="TWD")fetchFxRates(false);
 }
 function catOptions(t){return ledger().categories[t].map(c=>`<option>${esc(c)}</option>`).join("");}
 function updateEntry(id){
   const e=ledger().entries.find(x=>x.id===id);if(!e)return;
   const amt=parseFloat(document.getElementById("e_amt").value);
-  if(!amt||amt<=0||Math.round(amt)<=0){toast("金額要大於 0（四捨五入後）");return;}
+  if(!amt||amt<=0){toast("金額要大於 0");return;}
+  let note=document.getElementById("e_note").value.trim();
+  let twdAmt;
+  if(editFx&&editFx.code!=="TWD"){
+    const rate=editFx.rate||twdPerUnit(editFx.code);
+    twdAmt=convertToTwd(amt,rate);
+    if(twdAmt==null){toast("匯率還沒載入，稍後再存或先改台幣");return;}
+    const newLabel=origLabel(amt,editFx.code);
+    if(editFx.label&&note.includes(editFx.label)){
+      const i=note.lastIndexOf(editFx.label);
+      note=note.slice(0,i)+newLabel+note.slice(i+editFx.label.length);
+    }else note=note?note+"（"+newLabel+"）":newLabel;
+    e.fxCode=editFx.code;e.fxAmount=amt;e.fxRate=rate;
+  }else{
+    twdAmt=Math.round(amt);
+    if(editFx&&editFx.label&&note.includes(editFx.label)){
+      const wrapped="（"+editFx.label+"）";
+      if(note.includes(wrapped)){
+        const i=note.lastIndexOf(wrapped);
+        note=note.slice(0,i)+note.slice(i+wrapped.length);
+      }else{
+        const i=note.lastIndexOf(editFx.label);
+        note=note.slice(0,i)+note.slice(i+editFx.label.length);
+      }
+      note=note.replace(/\s{2,}/g," ").trim();
+    }
+    delete e.fxCode;delete e.fxAmount;delete e.fxRate;
+  }
+  if(twdAmt<=0){toast("四捨五入後金額為 0，先輸入金額");return;}
   e.type=document.getElementById("e_type").value;
   e.category=document.getElementById("e_cat").value;
-  e.amount=Math.round(amt);
+  e.amount=twdAmt;
   e.date=document.getElementById("e_date").value||e.date;
   e.store=document.getElementById("e_store").value.trim();
-  e.note=document.getElementById("e_note").value.trim();
+  e.note=note;
   touchCat(e.type,e.category);
-  closeModal();persist();render();toast("已更新 ✓");
+  closeModal();persist();render();
+  toast(editFx&&editFx.code!=="TWD"?"已更新 ✓ NT$"+fmt(twdAmt):"已更新 ✓");
 }
 let lastDeleted=null;
 function deleteEntry(id){
