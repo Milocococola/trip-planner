@@ -351,7 +351,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v37 2026-12-23";
+const VERSION="v38 2026-12-27";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -374,7 +374,12 @@ const VERSION="v37 2026-12-23";
   if(!navigator.onLine)return;
   const cur=parseInt((VERSION.match(/^v(\d+)/)||[])[1],10);
   if(!cur)return;
-  fetch(location.pathname+"?ts="+Date.now(),{cache:"no-store",credentials:"same-origin"})
+  /* 延後檢查、不跟開啟時的本機渲染搶網路；逾時就放棄，離線/弱網不拖慢開啟 */
+  setTimeout(()=>{
+  const ctl=("AbortController" in window)?new AbortController():null;
+  const timer=ctl?setTimeout(()=>ctl.abort(),4000):null;
+  fetch(location.pathname+"?ts="+Date.now(),{cache:"no-store",credentials:"same-origin",signal:ctl?ctl.signal:undefined})
+    .then(r=>{if(timer)clearTimeout(timer);return r;})
     .then(r=>r.ok?r.text():"")
     .then(html=>{
       const m=html.match(/const VERSION="v(\d+)/);
@@ -389,6 +394,7 @@ const VERSION="v37 2026-12-23";
       location.replace(location.pathname+"?v="+latest+location.hash);
     })
     .catch(()=>{});
+  },2500);
 })();
 const DEF_EXP=["餐飲","早餐","午餐","晚餐","飲料","交通","計程車","巴士","捷運","加油","停車","房租","貸款","水電","電話費","網路","購物","衣物","生活用品","娛樂","電影","旅遊","醫療","藥品","保險","教育","寵物","禮物","美容","運動","其他"];
 const DEF_INC=["薪水","獎金","利息","投資","退款","其他收入"];
@@ -437,10 +443,15 @@ function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t
 function setSync(msg){syncMsg=msg;document.getElementById("syncStatus").textContent=msg;}
 
 /* ---------- 帳號與同步 ---------- */
-async function api(payload){
-  const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
-    body:JSON.stringify(payload)});
-  return r.json();
+async function api(payload,timeoutMs){
+  /* 弱網/假連線時 fetch 可能掛很久：逾時就當離線處理，UI 已先用本機資料、不等它 */
+  const ctl=("AbortController" in window)?new AbortController():null;
+  const timer=ctl?setTimeout(()=>ctl.abort(),timeoutMs||20000):null;
+  try{
+    const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body:JSON.stringify(payload),signal:ctl?ctl.signal:undefined});
+    return await r.json();
+  }finally{if(timer)clearTimeout(timer);}
 }
 function authPayload(extra){return Object.assign({username:auth.username,token:auth.token},extra||{});}
 function cacheKey(){return "ledgerCache_"+(auth?auth.username:"");}
@@ -514,7 +525,11 @@ async function init(){
   if(!auth){setSync("請登入");render();return;}
   const cached=loadLocal();
   localCacheExisted=!!cached;
-  ledgerData=cached;ledger();render();
+  ledgerData=cached;ledger();
+  /* 先用本機快取立刻顯示，同步狀態也立刻講清楚，不等網路逾時才出現 */
+  if(cached)setSync(navigator.onLine?"本機資料・同步中…":"離線中，先用本機資料，稍後同步");
+  else setSync(navigator.onLine?"連線同步中…":"離線中，尚無本機資料，稍後同步");
+  render();
   if(isDirty()&&canPush()){
     // 有離線修改：本機先推上去（本機贏），不拉雲端覆蓋
     const gen=generateRecurring(ledger(),today());
@@ -528,7 +543,7 @@ async function init(){
   }
   setSync("連線同步中…");
   try{
-    const res=await api(authPayload({action:"ledgerGet"}));
+    const res=await api(authPayload({action:"ledgerGet"}),12000);
     if(!res||res.ok!==true){
       if(res&&res.error==="unauthorized"){forceLogout("登入已失效，請重新登入");return;}
       throw new Error("bad");
@@ -1562,13 +1577,11 @@ function reportDetail(cat){
   const list=periodEntries().filter(e=>e.type===view.reportType&&(e.category||"未分類")===cat)
     .slice().sort((a,b)=>(b.date+a.id).localeCompare(a.date+b.id));
   const total=list.reduce((s,e)=>s+e.amount,0);
-  const rows=list.length?list.map(e=>`<div class="entry ${e.type==="income"?"inc":"exp"}">
-      <span class="cat">${esc(e.date.slice(5).replace("-","/"))}</span>
-      <span class="sub">${esc([e.store,e.note].filter(Boolean).join("・")||"—")}</span>
-      <span class="amt">${e.type==="income"?"+":"−"}${fmt(e.amount)}</span></div>`).join("")
+  /* 與主頁/搜尋/日報明細一致：點一筆直接修改、✕ 直接刪除（有復原） */
+  const rows=list.length?list.map(e=>entryHtml(e,true)).join("")
     :'<div class="empty">這個期間沒有紀錄</div>';
   openModal(`<h2>${esc(cat)}・${view.reportType==="expense"?"支出":"收入"}明細</h2>
-    <div class="statusLine">${esc(periodLabel())}・共 ${list.length} 筆・合計 <b>${fmt(total)}</b></div>
+    <div class="statusLine">${esc(periodLabel())}・共 ${list.length} 筆・合計 <b>${fmt(total)}</b>・點一筆可修改</div>
     ${rows}
     <div class="btnRow"><button class="btn" onclick="closeModal()">← 返回報表</button></div>`);
 }

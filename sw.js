@@ -1,7 +1,9 @@
-/* 旅程規劃 service worker：HTML 網路優先（不拿舊版），靜態檔快取優先，離線可開啟看本機資料 */
-var CACHE = 'trip-planner-v3';
+/* 旅程規劃 service worker：HTML 網路優先但逾時回退快取（離線/弱網不黑屏等），
+   靜態檔快取優先，離線可開啟看本機資料 */
+var CACHE = 'trip-planner-v4';
 var ASSETS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'ledger.html', 'ledger-manifest.json', 'icon-ledger-192.png', 'icon-ledger-512.png'];
+var HTML_TIMEOUT_MS = 1500;
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
@@ -28,14 +30,24 @@ self.addEventListener('fetch', function (e) {
   var isHtml = req.mode === 'navigate' ||
     url.pathname.endsWith('/') || url.pathname.endsWith('.html');
   if (isHtml) {
-    // 網路優先：有網路拿最新版並更新快取，離線用快取開啟
+    // 網路優先：1.5 秒內拿到最新版就用並更新快取；
+    // 逾時/失敗且有快取就先用快取開啟（新版由 app 內版本檢查接手），
+    // 網路請求在背景繼續、完成後仍更新快取，下次開啟就是新版。
+    var network = fetch(req).then(function (res) {
+      var copy = res.clone();
+      caches.open(CACHE).then(function (c) { c.put(url.pathname, copy); });
+      return res;
+    });
+    e.waitUntil(network.catch(function () {}));
     e.respondWith(
-      fetch(req).then(function (res) {
-        var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put(url.pathname, copy); });
-        return res;
-      }).catch(function () {
-        return caches.match(url.pathname, { ignoreSearch: true });
+      caches.match(url.pathname, { ignoreSearch: true }).then(function (hit) {
+        if (!hit) return network;
+        return Promise.race([
+          network,
+          new Promise(function (resolve) {
+            setTimeout(function () { resolve(hit); }, HTML_TIMEOUT_MS);
+          })
+        ]).catch(function () { return hit; });
       })
     );
     return;
