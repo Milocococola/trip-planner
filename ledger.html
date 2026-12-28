@@ -351,7 +351,7 @@ input,select,textarea{font-size:16px!important}
 <script>
 "use strict";
 const SYNC_URL="https://script.google.com/macros/s/AKfycbwYKUXxCO0BO-8X6JWMb_ssrGsvv-afM26x_WLGYoEfz85C-BgogZcFejkqmt7Aqv_h/exec";
-const VERSION="v38 2026-12-27";
+const VERSION="v39 2026-12-28";
 /* 防雙擊放大：viewport + touch-action:manipulation 已處理多數情況；
    再加 touchend 守衛擋非互動區的連點。按鈕/連結不擋（避免快速連按數字鍵被吃掉，
    它們靠 touch-action:manipulation 防縮放）；輸入欄與捲動滑輪也不擋，捲動照常。 */
@@ -511,16 +511,49 @@ function persist(){
   clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{pushLedger();},600);
 }
+let pulling=false,lastPullAt=0;
+async function pullRemote(){
+  /* 另一支手機改的資料：切回 app 或每 30 秒拉一次。
+     本機有未同步修改、正在編輯/輸入時不拉，避免蓋掉眼前的東西。 */
+  if(!auth||pushing||pulling||!loadedRemote||isDirty()||!navigator.onLine)return;
+  if(document.visibilityState!=="visible")return;
+  if(Date.now()-lastPullAt<10000)return;
+  const modal=document.getElementById("modalRoot");
+  if(modal&&modal.innerHTML.trim())return;
+  const ae=document.activeElement;
+  if(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return;
+  if(view.amount||view.note)return;
+  pulling=true;lastPullAt=Date.now();
+  try{
+    const res=await api(authPayload({action:"ledgerGet"}),12000);
+    if(!res||res.ok!==true){
+      if(res&&res.error==="unauthorized")forceLogout("登入已失效，請重新登入");
+      return;
+    }
+    if(isDirty()||pushing)return; // 拉取期間本機又改了：本機優先，下次再拉
+    const before=JSON.stringify(ledgerData);
+    const after=JSON.stringify(res.ledger);
+    if(before===after)return; // 沒變不重畫，捲動位置不跳
+    ledgerData=res.ledger;loadedRemote=true;ledger();
+    const gen=generateRecurring(ledger(),today());
+    saveLocal();
+    if(gen){markDirty();pushLedger();}
+    setSync("已同步 ✓ "+auth.username+"・"+new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"}));
+    render();
+  }catch(e){/* 拉不到就維持本機畫面，下個週期再試 */}
+  finally{pulling=false;}
+}
 function retrySync(){
   if(!auth||pushing)return;
   if(isDirty()){
     if(canPush())pushLedger();
     else if(navigator.onLine)init(); // 沒快取又沒讀過雲端：拉雲端合併本機離線修改
   }else if(!loadedRemote&&navigator.onLine)init(); // 離線開啟、沒修改：回線後拉雲端
+  else pullRemote(); // 已同步狀態：拉另一支手機的新修改
 }
 window.addEventListener("online",retrySync);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")retrySync();});
-setInterval(retrySync,60000);
+setInterval(retrySync,30000);
 async function init(){
   if(!auth){setSync("請登入");render();return;}
   const cached=loadLocal();
