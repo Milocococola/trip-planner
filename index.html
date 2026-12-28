@@ -782,17 +782,25 @@ async function loadRemote(quiet){
     setSync("","已同步 ✓");
   }catch(e){setSync("busy",String(e.message)==="unauthorized"?"鑰匙不正確":(!navigator.onLine?OFFLINE_MSG:"連不上同步，使用本機資料"));}
 }
-function retrySync(){if(isDirty()&&!pushing)pushRemote();}
-function periodicPull(){ // 每5分鐘自動拉最新資料：編輯中/離線/有未同步修改時跳過
+let lastPullAt=0;
+function retrySync(){ // 切回 app：有未同步修改先推，沒有就立刻拉另一台的新資料
+  if(pushing)return;
+  if(isDirty())pushRemote();
+  else periodicPull();
+}
+function periodicPull(){ // 前景每30秒自動拉最新資料：編輯中/離線/有未同步修改時跳過，沒變不重畫
   if(document.visibilityState!=="visible"||!navigator.onLine||isDirty()||pushing)return;
+  if(Date.now()-lastPullAt<10000)return;
   const mb=document.getElementById("modalBg");
   if(mb&&mb.classList.contains("open"))return;
+  const ae=document.activeElement;
+  if(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return;
+  lastPullAt=Date.now();
   loadRemote(true);
 }
 window.addEventListener("online",retrySync);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")retrySync();});
-setInterval(retrySync,60000);
-setInterval(periodicPull,300000);
+setInterval(retrySync,30000);
 function init(){
   try{state=JSON.parse(localStorage.getItem(dataKey()));}catch(e){state=null;}
   if(!state||!Array.isArray(state.trips)){
